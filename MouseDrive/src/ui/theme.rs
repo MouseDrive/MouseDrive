@@ -71,7 +71,7 @@ impl Palette {
                 Color32::from_rgb(0xD5, 0x5E, 0x00),
             )
         } else {
-            (TEXT, ACCENT)
+            (TEXT, WARN)
         };
         Self {
             accent: ACCENT,
