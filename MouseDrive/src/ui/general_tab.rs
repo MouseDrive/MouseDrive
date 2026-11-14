@@ -74,7 +74,6 @@ pub fn loop_label(ms: i32) -> String {
 
 fn output(ui: &mut Ui, cx: &Cx, cfg: &mut Config, snap: &Snapshot) {
     let (s, d) = (cx.s, Config::default());
-    section(ui, s.sec_output);
     grid(ui, "gen_output", |ui| {
         let label = ui.label(s.loop_rate).on_hover_text(s.tip_loop_rate);
         ComboBox::from_id_salt("loop_rate")
@@ -318,7 +317,6 @@ fn view(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
 
 fn game(ui: &mut Ui, cx: &Cx) {
     let s = cx.s;
-    section(ui, s.sec_game);
     for item in s.game_checklist {
         ui.label(format!("• {item}"));
     }
