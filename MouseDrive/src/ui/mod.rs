@@ -19,7 +19,7 @@ mod setup;
 mod startup;
 mod status_bar;
 mod steering_tab;
-mod theme;
+pub mod theme;
 mod throttle_tab;
 #[cfg(feature = "updater")]
 mod update_ui;

@@ -215,7 +215,7 @@ pub fn chip(ui: &mut Ui, text: &str, dot: Option<Color32>) -> Response {
     Frame::NONE
         .fill(theme::BACKGROUND)
         .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(2.0)
+        .corner_radius(theme::CORNER)
         .inner_margin(Margin::symmetric(8, 3))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -238,7 +238,7 @@ pub fn pill(ui: &mut Ui, text: &str, bg: Color32) -> Response {
     Frame::NONE
         .fill(bg)
         .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(2.0)
+        .corner_radius(theme::CORNER)
         .inner_margin(Margin::symmetric(10, 3))
         .show(ui, |ui| {
             ui.label(

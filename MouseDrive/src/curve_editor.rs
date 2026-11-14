@@ -7,6 +7,7 @@ use eframe::egui::{
 use mousedrive::curve::{Curve, CurveMode, CurvePreset};
 
 use crate::lang::{Lang, Strings, fill, parse_num};
+use crate::ui::theme;
 
 const EDITOR_HEIGHT: f32 = 150.0;
 const EDITOR_MAX_WIDTH: f32 = 320.0;
@@ -146,7 +147,7 @@ fn load_selection(ui: &Ui, id: Id, curve: &Curve) -> Option<usize> {
 fn paint_background(ui: &Ui, painter: &Painter, map: &Mapping, focused: bool) {
     let rect = map.to_screen.to();
     let visuals = ui.visuals();
-    painter.rect_filled(*rect, 4.0, visuals.extreme_bg_color);
+    painter.rect_filled(*rect, theme::CORNER, visuals.extreme_bg_color);
     let grid = Stroke::new(1.0_f32, visuals.widgets.noninteractive.bg_stroke.color);
     for i in 1..4 {
         let f = f64::from(i) / 4.0;
@@ -158,7 +159,7 @@ fn paint_background(ui: &Ui, painter: &Painter, map: &Mapping, focused: bool) {
     } else {
         visuals.widgets.noninteractive.bg_stroke
     };
-    painter.rect_stroke(*rect, 4.0, frame, StrokeKind::Inside);
+    painter.rect_stroke(*rect, theme::CORNER, frame, StrokeKind::Inside);
 }
 
 fn paint_curve(ui: &Ui, painter: &Painter, map: &Mapping, curve: &Curve) {

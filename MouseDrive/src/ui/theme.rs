@@ -21,8 +21,10 @@ pub const SELECTED: Color32 = Color32::from_rgb(102, 18, 14);
 pub const WARN: Color32 = Color32::from_rgb(0xE6, 0x9F, 0x00);
 
 const STROKE_WIDTH: f32 = 1.0;
-const CORNER: u8 = 2;
+pub const CORNER: u8 = 2;
 const WINDOW_CORNER: u8 = 3;
+const CARD_MARGIN: i8 = 16;
+const CARD_CHROME: f32 = 2.0 * (CARD_MARGIN as f32 + STROKE_WIDTH);
 const HANDLE_ASPECT: f32 = 0.38;
 const ITEM_GAP: f32 = 10.0;
 const BUTTON_PADDING: Vec2 = vec2(12.0, 8.0);
@@ -180,11 +182,11 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let width = ui.available_width();
     let result = Frame::new()
         .fill(SURFACE)
-        .stroke(Stroke::new(1.0_f32, BORDER))
-        .corner_radius(2.0)
-        .inner_margin(Margin::same(16))
+        .stroke(Stroke::new(STROKE_WIDTH, BORDER))
+        .corner_radius(CORNER)
+        .inner_margin(Margin::same(CARD_MARGIN))
         .show(ui, |ui| {
-            ui.set_width((width - 34.0).max(0.0));
+            ui.set_width((width - CARD_CHROME).max(0.0));
             add(ui)
         });
     let r = result.response.rect;
@@ -225,7 +227,7 @@ pub fn primary_button(ui: &mut Ui, label: impl Into<String>) -> Response {
 }
 
 pub fn heading(ui: &mut Ui, title: &str) {
-    ui.label(RichText::new(title).size(26.0).strong().color(TEXT));
+    ui.label(RichText::new(title).heading().strong().color(TEXT));
 }
 
 pub fn hint(ui: &mut Ui, text: &str) {
