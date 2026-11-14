@@ -326,7 +326,7 @@ fn describe(
         Some(p) => format!("{title}. {p}. {}", s.curve_hint),
         None => format!("{title}. {}", s.curve_hint),
     };
-    area.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, &text));
+    area.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, &text));
 }
 
 fn point_fields(
