@@ -33,6 +33,7 @@ const LEGACY_DEFAULT_DEADZONE: f64 = 0.02;
 
 pub const DEFAULT_PROFILE: &str = "Default";
 
+pub const LANGUAGE_COUNT: i32 = 2;
 pub const MOUSE_DPI_RANGE: std::ops::RangeInclusive<i32> = 100..=32000;
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<f64> = 0.75..=2.0;
 
@@ -287,7 +288,7 @@ impl Config {
 
         clamp_i!(self, out, thread_interval_ms, 1, 20);
         clamp_i!(self, out, capture_toggle_key, 1, 255);
-        clamp_i!(self, out, language, 0, 1);
+        clamp_i!(self, out, language, 0, LANGUAGE_COUNT - 1);
         clamp_i!(self, out, vjoy_device_id, 1, 16);
         if crate::profiles::validate_name(&self.active_profile).is_err() {
             self.active_profile = DEFAULT_PROFILE.to_string();

@@ -3,7 +3,7 @@
 mod en;
 mod tr;
 
-use mousedrive::config::ConfigError;
+use mousedrive::config::{ConfigError, LANGUAGE_COUNT};
 use mousedrive::input::{Class, Skip};
 use mousedrive::ioerr::{IoFailure, REASON_COUNT};
 use mousedrive::priority::ThreadPriority;
@@ -15,13 +15,13 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 2] = [Lang::Tr, Lang::En];
+    pub const ALL: [Lang; LANGUAGE_COUNT as usize] = [Lang::Tr, Lang::En];
 
     pub fn from_i32(v: i32) -> Self {
-        match v {
-            1 => Lang::En,
-            _ => Lang::Tr,
-        }
+        usize::try_from(v)
+            .ok()
+            .and_then(|i| Self::ALL.get(i).copied())
+            .unwrap_or(Lang::En)
     }
 
     pub fn label(self) -> &'static str {
