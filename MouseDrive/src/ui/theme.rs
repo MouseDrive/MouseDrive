@@ -18,6 +18,8 @@ pub const BORDER: Color32 = Color32::from_rgb(65, 62, 58);
 pub const TEXT: Color32 = Color32::from_rgb(244, 237, 225);
 pub const MUTED: Color32 = Color32::from_rgb(193, 185, 173);
 pub const SELECTED: Color32 = Color32::from_rgb(102, 18, 14);
+pub const SELECTION: Color32 = Color32::from_rgb(210, 34, 24);
+pub const CONTROL_BORDER: Color32 = Color32::from_rgb(112, 108, 101);
 pub const WARN: Color32 = Color32::from_rgb(0xE6, 0x9F, 0x00);
 
 const STROKE_WIDTH: f32 = 1.0;
@@ -129,7 +131,7 @@ fn visuals() -> Visuals {
     v.window_stroke = line(BORDER);
     v.window_corner_radius = CornerRadius::same(WINDOW_CORNER);
     v.menu_corner_radius = CornerRadius::same(CORNER);
-    v.selection.bg_fill = SELECTED;
+    v.selection.bg_fill = SELECTION;
     v.selection.stroke.color = TEXT;
     v.slider_trailing_fill = true;
     v.handle_shape = HandleShape::Rect {
@@ -151,7 +153,7 @@ fn visuals() -> Visuals {
     w.noninteractive.fg_stroke = line(TEXT);
     w.inactive.bg_fill = ELEVATED;
     w.inactive.weak_bg_fill = ELEVATED;
-    w.inactive.bg_stroke = line(BORDER);
+    w.inactive.bg_stroke = line(CONTROL_BORDER);
     w.inactive.fg_stroke = line(TEXT);
     w.hovered.bg_fill = SELECTED;
     w.hovered.weak_bg_fill = SELECTED;
@@ -212,7 +214,7 @@ pub fn nav_button(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Respo
                 pos2(r.left() + 1.0, r.top() + 1.0),
                 pos2(r.left() + 1.0, r.bottom() - 1.0),
             ],
-            Stroke::new(3.0_f32, ACCENT),
+            Stroke::new(3.0_f32, TEXT),
         );
     }
     response
