@@ -2,9 +2,12 @@
 
 use eframe::egui::gui_zoom::kb_shortcuts;
 use eframe::egui::style::HandleShape;
+use std::sync::Arc;
+
 use eframe::egui::{
-    Button, Color32, Context, CornerRadius, FontId, Frame, KeyboardShortcut, Margin, Response,
-    RichText, Stroke, Style, TextStyle, Theme, Ui, Vec2, Visuals, pos2, vec2,
+    Button, Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
+    KeyboardShortcut, Margin, Response, RichText, Stroke, Style, TextStyle, Theme, Ui, Vec2,
+    Visuals, pos2, vec2,
 };
 use mousedrive::config::{Config, UI_ZOOM_RANGE};
 use mousedrive::status::{AppStatus, status_rgb};
@@ -33,12 +36,93 @@ const BUTTON_PADDING: Vec2 = vec2(12.0, 8.0);
 const INTERACT_SIZE: f32 = 36.0;
 const SLIDER_WIDTH: f32 = 180.0;
 const SLIDER_RAIL: f32 = 7.0;
-const TEXT_SIZES: [(TextStyle, f32); 4] = [
+const BOLD_FAMILY: &str = "bold";
+const BOLD_FONT: &str = "Ubuntu-Medium";
+const BOLD_FONT_BYTES: &[u8] = include_bytes!("../../fonts/Ubuntu-Medium.ttf");
+const TEXT_SIZES: [(TextStyle, f32); 3] = [
     (TextStyle::Body, 15.0),
     (TextStyle::Button, 14.0),
     (TextStyle::Small, 12.0),
-    (TextStyle::Heading, 25.0),
 ];
+const HEADING_SIZE: f32 = 25.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Text {
+    Title,
+    Section,
+    Caption,
+    Display,
+    Tag,
+}
+
+impl Text {
+    const ALL: [Text; 5] = [
+        Text::Title,
+        Text::Section,
+        Text::Caption,
+        Text::Display,
+        Text::Tag,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Text::Title => "Title",
+            Text::Section => "Section",
+            Text::Caption => "Caption",
+            Text::Display => "Display",
+            Text::Tag => "Tag",
+        }
+    }
+
+    fn font(self) -> FontId {
+        match self {
+            Text::Title => FontId::new(18.0, bold_family()),
+            Text::Section => FontId::new(15.0, bold_family()),
+            Text::Caption => FontId::new(14.0, bold_family()),
+            Text::Display => FontId::monospace(34.0),
+            Text::Tag => FontId::monospace(12.0),
+        }
+    }
+
+    pub fn style(self) -> TextStyle {
+        TextStyle::Name(self.name().into())
+    }
+}
+
+fn bold_family() -> FontFamily {
+    FontFamily::Name(BOLD_FAMILY.into())
+}
+
+pub fn bold(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(bold_family())
+}
+
+pub fn styled(text: impl Into<String>, style: Text) -> RichText {
+    RichText::new(text).text_style(style.style())
+}
+
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        BOLD_FONT.to_owned(),
+        Arc::new(FontData::from_static(BOLD_FONT_BYTES)),
+    );
+    let fallback = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let family = std::iter::once(BOLD_FONT.to_owned())
+        .chain(fallback)
+        .collect();
+    fonts.families.insert(bold_family(), family);
+    fonts
+}
+
+pub fn install(ctx: &Context, zoom: f64) {
+    ctx.set_fonts(fonts());
+    apply(ctx, zoom);
+}
 const ANIMATION_S: f32 = 0.12;
 const APP_THEME: Theme = Theme::Dark;
 const ZOOM_STEP: f64 = 0.1;
@@ -97,8 +181,8 @@ pub fn apply(ctx: &Context, zoom: f64) {
         o.sync_window_theme = cfg!(target_os = "linux");
     });
     ctx.set_theme(APP_THEME);
-    ctx.set_visuals(visuals());
-    ctx.global_style_mut(spacing_and_text);
+    ctx.set_visuals_of(APP_THEME, visuals());
+    ctx.all_styles_mut(spacing_and_text);
     ctx.set_zoom_factor(zoom as f32);
 }
 
@@ -177,6 +261,12 @@ fn spacing_and_text(style: &mut Style) {
             .text_styles
             .insert(text_style, FontId::proportional(size));
     }
+    style
+        .text_styles
+        .insert(TextStyle::Heading, FontId::new(HEADING_SIZE, bold_family()));
+    for text in Text::ALL {
+        style.text_styles.insert(text.style(), text.font());
+    }
     style.animation_time = ANIMATION_S;
 }
 
@@ -203,10 +293,7 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 pub fn nav_button(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Response {
-    let response = ui.add_sized(
-        [width, 40.0],
-        Button::new(RichText::new(label).strong()).selected(selected),
-    );
+    let response = ui.add_sized([width, 40.0], Button::new(bold(label)).selected(selected));
     if selected {
         let r = response.rect;
         ui.painter().line_segment(
@@ -222,14 +309,14 @@ pub fn nav_button(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Respo
 
 pub fn primary_button(ui: &mut Ui, label: impl Into<String>) -> Response {
     ui.add(
-        Button::new(RichText::new(label.into()).strong().color(TEXT))
+        Button::new(bold(label).color(TEXT))
             .fill(PRIMARY)
             .stroke(Stroke::new(1.0_f32, ACCENT)),
     )
 }
 
 pub fn heading(ui: &mut Ui, title: &str) {
-    ui.label(RichText::new(title).heading().strong().color(TEXT));
+    ui.label(RichText::new(title).heading().color(TEXT));
 }
 
 pub fn hint(ui: &mut Ui, text: &str) {

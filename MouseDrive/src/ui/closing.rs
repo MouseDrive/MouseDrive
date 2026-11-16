@@ -2,8 +2,9 @@
 
 use std::sync::atomic::Ordering;
 
-use eframe::egui::{Context, Id, Modal, RichText, ViewportCommand};
+use eframe::egui::{Context, Id, Modal, ViewportCommand};
 
+use super::theme;
 use super::widgets::Cx;
 use super::{App, window_hidden};
 use crate::lang::{Strings, fill};
@@ -160,7 +161,7 @@ impl App {
         let mut choice = None;
         let response = Modal::new(Id::unique("close_dialog")).show(ctx, |ui| {
             ui.set_width(CLOSE_DIALOG_WIDTH);
-            ui.label(RichText::new(title).strong());
+            ui.label(theme::bold(title));
             ui.label(fill(body, &[("name", &name)]));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -198,7 +199,7 @@ impl App {
             ui.set_width(CLOSE_DIALOG_WIDTH);
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(RichText::new(s.install_wait_title).strong());
+                ui.label(theme::bold(s.install_wait_title));
             });
             ui.label(s.install_wait_body);
             ui.add_space(6.0);

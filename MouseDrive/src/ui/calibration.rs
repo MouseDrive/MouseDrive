@@ -4,6 +4,7 @@ use eframe::egui::{Button, Context, DragValue, Key, RichText, Ui, Window};
 use mousedrive::config::MOUSE_DPI_RANGE;
 use mousedrive::ergonomics::dpi_from_measurement;
 
+use super::theme;
 use super::widgets::Cx;
 use crate::lang::{fill, parse_num};
 
@@ -196,7 +197,7 @@ impl Calibration {
         match self.result() {
             Some(dpi) => {
                 let text = fill(cx.s.calib_result, &[("dpi", &dpi.to_string())]);
-                ui.label(RichText::new(text).strong());
+                ui.label(theme::bold(text));
                 ui.button(cx.s.btn_apply).clicked()
             }
             None => {

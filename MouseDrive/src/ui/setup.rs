@@ -13,6 +13,7 @@ use mousedrive::setup::{
 };
 
 use super::notices::Notices;
+use super::theme;
 use super::widgets::{Cx, bar, steering_bar};
 use crate::lang::{Strings, fill};
 #[cfg(target_os = "linux")]
@@ -327,7 +328,7 @@ fn rows_grid(ui: &mut Ui, cx: &Cx, rows: &[Row]) {
                 let icon = state_icon(ui, cx, row.state);
                 ui.label(icon);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&row.title).strong());
+                    ui.label(theme::bold(&row.title));
                     if !row.detail.is_empty() {
                         ui.label(RichText::new(&row.detail).weak());
                     }

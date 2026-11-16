@@ -1,9 +1,10 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{Button, Context, ProgressBar, RichText, Window};
+use eframe::egui::{Button, Context, ProgressBar, Window};
 use mousedrive::bind::{BindPhase, BindTarget};
 use mousedrive::control::{Command, Shared, Snapshot};
 
+use super::theme;
 use super::widgets::Cx;
 use crate::lang::{Strings, fill};
 
@@ -55,7 +56,7 @@ pub fn show(ctx: &Context, cx: &Cx, open: &mut bool, snap: &Snapshot, shared: &S
             };
             ui.add_space(6.0);
             let (text, progress) = phase_text(target, phase, cx.s);
-            ui.label(RichText::new(text).strong());
+            ui.label(theme::bold(text));
             if let Some(p) = progress {
                 ui.add(ProgressBar::new(p));
             }

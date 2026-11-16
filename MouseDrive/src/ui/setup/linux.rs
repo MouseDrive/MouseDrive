@@ -12,6 +12,7 @@ use mousedrive::setup::udev::{
 };
 use mousedrive::setup::{CheckState, SetupReport};
 
+use super::super::theme;
 use super::super::widgets::Cx;
 use super::Row;
 use crate::lang::{Strings, fill};
@@ -417,7 +418,7 @@ pub fn commands(ui: &mut Ui, cx: &Cx, rows: &LiveRows) {
         .default_open(rows.keyboard_open)
         .show(ui, |ui| {
             let warn = ui.visuals().warn_fg_color;
-            ui.label(RichText::new(s.keyboard_tier_warning).strong().color(warn));
+            ui.label(theme::bold(s.keyboard_tier_warning).color(warn));
             ui.label(s.keyboard_tier_why);
             let steps = keyboard_steps(s);
             steps_ui(ui, "keyboard_step", &steps);

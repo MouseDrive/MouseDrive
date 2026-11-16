@@ -252,6 +252,7 @@ fn run_window(
         options,
         Box::new(move |cc| {
             launch.exit_request.attach(&cc.egui_ctx);
+            ui::theme::install(&cc.egui_ctx, startup.config.ui_zoom);
             let mut app = App::new(
                 startup,
                 shared,

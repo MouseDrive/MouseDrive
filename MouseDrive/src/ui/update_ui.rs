@@ -3,7 +3,7 @@
 use eframe::egui::{Button, OpenUrl, Response, RichText, Ui};
 use mousedrive::config::Config;
 
-use super::theme::text_on;
+use super::theme::{self, text_on};
 use super::widgets::Cx;
 use crate::lang::Strings;
 use crate::update::{FailReason, Manual, ReleaseInfo, UpdateChecker, UpdateStatus, unix_now};
@@ -131,7 +131,7 @@ impl UpdaterUi {
 
 fn accent_button(ui: &mut Ui, cx: &Cx, label: &str) -> Response {
     let bg = cx.pal.update;
-    let text = RichText::new(label).color(text_on(bg)).strong();
+    let text = theme::bold(label).color(text_on(bg));
     ui.add(Button::new(text).fill(bg))
 }
 

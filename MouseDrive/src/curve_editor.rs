@@ -76,7 +76,7 @@ pub fn curve_editor(
     s: &Strings,
     lang: Lang,
 ) -> bool {
-    ui.label(RichText::new(title).strong());
+    ui.label(theme::bold(title));
     let id = ui.make_persistent_id(("curve_editor", title));
     let mut changed = header(ui, id, curve, s);
     let mut sel = load_selection(ui, id, curve);

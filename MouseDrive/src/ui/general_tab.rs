@@ -35,7 +35,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config, env: Env) {
     theme::card(ui, |ui| view(ui, cx, cfg));
     ui.add_space(12.0);
     theme::card(ui, |ui| {
-        ui.label(RichText::new(cx.s.connection_tools).strong());
+        ui.label(theme::bold(cx.s.connection_tools));
         mouse(ui, cx, cfg, env.mice, env.calibration);
         if env.snap.device_filter == DeviceFilter::SelectedMissing {
             ui.horizontal_wrapped(|ui| {

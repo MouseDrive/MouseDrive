@@ -7,7 +7,7 @@ use mousedrive::logic::throttle_cut_factor;
 use mousedrive::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP};
 
 use super::brake_tab::phase_index;
-use super::theme;
+use super::theme::{self, Text};
 use super::widgets::{Cx, bar, key_text, pill, steering_bar};
 use crate::lang::{Lang, fill};
 
@@ -19,7 +19,7 @@ pub enum Action {
 
 pub fn show(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) -> Option<Action> {
     theme::card(ui, |ui| {
-        ui.label(RichText::new(cx.s.live_title).size(18.0).strong());
+        ui.label(theme::styled(cx.s.live_title, Text::Title));
         theme::hint(ui, cx.s.live_desc);
         ui.add_space(8.0);
         if ui.available_width() >= 560.0 {
@@ -44,7 +44,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) -> Option<Actio
 }
 
 pub fn compact(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
-    ui.label(RichText::new(cx.s.live_title).strong());
+    ui.label(theme::bold(cx.s.live_title));
     theme::hint(ui, cx.s.live_desc);
     for i in 0..3 {
         ui.add_space(10.0);
@@ -57,7 +57,7 @@ fn instrument(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, axis: usize) 
     Frame::new()
         .fill(theme::BACKGROUND)
         .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(2.0)
+        .corner_radius(theme::CORNER)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
             ui.set_width((width - 22.0).max(0.0));
@@ -88,15 +88,9 @@ fn gauge(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, axis: usize) {
         ),
         _ => (cx.s.g_brake, f.brake, cx.pal.brake, cx.s.brake_gauge_tip),
     };
-    ui.label(RichText::new(name).size(14.0).strong().color(theme::MUTED))
+    ui.label(theme::styled(name, Text::Caption).color(theme::MUTED))
         .on_hover_text(tip);
-    ui.label(
-        RichText::new(signed_pct(cx.lang, value))
-            .monospace()
-            .size(34.0)
-            .strong()
-            .color(theme::TEXT),
-    );
+    ui.label(theme::styled(signed_pct(cx.lang, value), Text::Display).color(theme::TEXT));
     match axis {
         0 => {
             steering_bar(

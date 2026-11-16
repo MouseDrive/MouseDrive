@@ -1,7 +1,8 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{RichText, Ui};
+use eframe::egui::Ui;
 
+use super::theme::Text;
 use super::widgets::Cx;
 use super::{App, Tab, dashboard, theme};
 
@@ -14,7 +15,7 @@ impl App {
         }
         ui.add_space(12.0);
         theme::card(ui, |ui| {
-            ui.label(RichText::new(cx.s.getting_started).size(18.0).strong());
+            ui.label(theme::styled(cx.s.getting_started, Text::Title));
             let steps = [
                 (cx.s.step_setup, cx.s.step_setup_desc),
                 (cx.s.step_bind, cx.s.step_bind_desc),
@@ -23,11 +24,7 @@ impl App {
             let mut step = |ui: &mut Ui, i: usize| {
                 let (title, detail) = steps[i];
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("{:02}", i + 1))
-                            .color(theme::ACCENT)
-                            .strong(),
-                    );
+                    ui.label(theme::bold(format!("{:02}", i + 1)).color(theme::ACCENT));
                     if ui.button(title).clicked() {
                         match i {
                             0 => self.setup.open = true,
@@ -52,7 +49,7 @@ impl App {
         });
         ui.add_space(12.0);
         theme::card(ui, |ui| {
-            ui.label(RichText::new(cx.s.learn_title).strong());
+            ui.label(theme::bold(cx.s.learn_title));
             theme::hint(ui, cx.s.learn_desc);
             theme::hint(ui, cx.s.live_shortcuts);
         });

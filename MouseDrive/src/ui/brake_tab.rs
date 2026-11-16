@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{CollapsingHeader, Color32, RichText, Ui};
+use eframe::egui::{CollapsingHeader, Color32, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
 use mousedrive::config::Tuning;
 use mousedrive::control::Snapshot;
@@ -121,7 +121,7 @@ impl BrakeTab {
         };
         let live = self.clock.elapsed(now_ms).map(|ms| [ms, snap.frame.brake]);
         let timeline = self.timeline(t, steer);
-        ui.label(RichText::new(cx.s.timeline).strong())
+        ui.label(theme::bold(cx.s.timeline))
             .on_hover_text(cx.s.tip_timeline);
         let lang = cx.lang;
         Plot::new("brake_timeline")
@@ -175,7 +175,7 @@ fn span_polygon<'a>(span: &PhaseSpan, cx: &Cx) -> Polygon<'a> {
 fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
     let s = cx.s;
     theme::hint(ui, s.brake_help);
-    ui.label(RichText::new(s.brake_response).strong());
+    ui.label(theme::bold(s.brake_response));
     grid(ui, "brake_response", |ui| {
         let ceiling = Param::new(
             s.brake_ceiling,

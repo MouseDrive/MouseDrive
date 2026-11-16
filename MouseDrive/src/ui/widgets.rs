@@ -9,7 +9,7 @@ use eframe::egui::{
 use mousedrive::config::Config;
 use mousedrive::keys::{KeyLabel, key_label};
 
-use super::theme::{self, Palette, text_on};
+use super::theme::{self, Palette, Text, text_on};
 use crate::lang::{Lang, Strings, fill, parse_num};
 
 #[derive(Clone, Copy)]
@@ -207,7 +207,7 @@ pub fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
 
 pub fn section(ui: &mut Ui, title: &str) {
     ui.add_space(8.0);
-    ui.label(RichText::new(title).strong().size(15.0));
+    ui.label(theme::styled(title, Text::Section));
     ui.separator();
 }
 
@@ -223,12 +223,7 @@ pub fn chip(ui: &mut Ui, text: &str, dot: Option<Color32>) -> Response {
                     let (r, p) = ui.allocate_painter(vec2(9.0, 9.0), Sense::hover());
                     p.rect_filled(r.rect.shrink(2.0), 0.0, c);
                 }
-                ui.label(
-                    RichText::new(text)
-                        .monospace()
-                        .size(12.0)
-                        .color(theme::TEXT),
-                );
+                ui.label(theme::styled(text, Text::Tag).color(theme::TEXT));
             });
         })
         .response
@@ -241,13 +236,7 @@ pub fn pill(ui: &mut Ui, text: &str, bg: Color32) -> Response {
         .corner_radius(theme::CORNER)
         .inner_margin(Margin::symmetric(10, 3))
         .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .strong()
-                    .monospace()
-                    .size(12.0)
-                    .color(text_on(bg)),
-            );
+            ui.label(theme::styled(text, Text::Tag).color(text_on(bg)));
         })
         .response
 }

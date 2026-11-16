@@ -20,6 +20,7 @@ use mousedrive::session::Session;
 
 use super::notices::{Level, Notice, Notices};
 use super::startup::{backup_result_notice_for, profile_corrected_notice};
+use super::theme;
 use super::widgets::Cx;
 use crate::lang::{Strings, fill};
 
@@ -142,15 +143,10 @@ impl ProfilesUi {
         if ui
             .add_enabled(
                 dirty,
-                Button::new(
-                    RichText::new(cx.s.btn_save)
-                        .strong()
-                        .color(super::theme::TEXT),
-                )
-                .fill(if dirty {
-                    super::theme::PRIMARY
+                Button::new(theme::bold(cx.s.btn_save).color(theme::TEXT)).fill(if dirty {
+                    theme::PRIMARY
                 } else {
-                    super::theme::ELEVATED
+                    theme::ELEVATED
                 }),
             )
             .on_hover_text(cx.s.save_hint)
@@ -168,7 +164,7 @@ impl ProfilesUi {
         ui.label(RichText::new(state).small().color(if dirty {
             ui.visuals().warn_fg_color
         } else {
-            super::theme::MUTED
+            theme::MUTED
         }))
         .on_hover_text(if saving || dirty {
             cx.s.tip_unsaved
@@ -430,7 +426,7 @@ impl ProfilesUi {
         let mut choice = None;
         let response = Modal::new(Id::unique("profile_name_dialog")).show(ctx, |ui| {
             ui.set_width(DIALOG_WIDTH);
-            let label = ui.label(RichText::new(title).strong());
+            let label = ui.label(theme::bold(title));
             let edit = ui
                 .add(TextEdit::singleline(&mut self.input).char_limit(MAX_NAME_LEN))
                 .labelled_by(label.id);

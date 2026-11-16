@@ -51,7 +51,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, t: &mut Tuning, steer_abs: f64) {
                 ui.add_enabled_ui(enabled, |ui| {
                     grid(ui, "thr_cut", |ui| cut_rows(ui, cx, t, &d))
                 });
-                ui.label(RichText::new(s.curves_title).strong());
+                ui.label(theme::bold(s.curves_title));
                 curve_editor(
                     ui,
                     s.curve_rise,

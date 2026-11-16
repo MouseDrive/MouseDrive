@@ -48,6 +48,12 @@ fi
 
 mapfile -t texts < <(find "$fonts_dir" -maxdepth 1 -type f -name '*.txt' | sort)
 ((${#texts[@]} > 0)) || fail "no font license texts in $fonts_dir"
+
+own_dir="$(dirname "$manifest")/fonts"
+mapfile -t own_fonts < <(find "$own_dir" -maxdepth 1 -type f -name '*.ttf' | sort)
+mapfile -t own_texts < <(find "$own_dir" -maxdepth 1 -type f -name '*.txt' | sort)
+((${#own_fonts[@]} > 0)) || fail "no fonts in $own_dir; update this script"
+((${#own_texts[@]} > 0)) || fail "no font license texts in $own_dir"
 [[ -z $cantarell_font || -f $fonts_dir/OFL.txt ]] || fail "$fonts_dir/OFL.txt is missing, but the Cantarell notice refers to it"
 
 section=$(mktemp)
@@ -60,6 +66,21 @@ trap 'rm -f "$section" "$output"' EXIT
         printf '    <section>\n        <h3>%s</h3>\n        <pre class="license-text">' "$(basename "$text")"
         escape "$text"
         printf '</pre>\n    </section>\n'
+    done
+    printf '    <h2 id="own-fonts">Fonts bundled by MouseDrive</h2>
+'
+    printf '    <p>MouseDrive embeds these fonts for bold text:'
+    printf ' %s' "${own_fonts[@]##*/}"
+    printf '. Their license texts:</p>
+'
+    for text in "${own_texts[@]}"; do
+        printf '    <section>
+        <h3>%s (MouseDrive)</h3>
+        <pre class="license-text">' "$(basename "$text")"
+        escape "$text"
+        printf '</pre>
+    </section>
+'
     done
     if [[ -n $cantarell_font ]]; then
         printf '    <h2 id="cantarell">Cantarell font in Wayland window decorations</h2>\n'
@@ -79,6 +100,9 @@ awk -v marker="$marker" -v section="$section" '
 for text in "${texts[@]}"; do
     grep -qF "<h3>$(basename "$text")</h3>" "$output" || fail "the license text $(basename "$text") is missing from the generated file"
 done
+for text in "${own_texts[@]}"; do
+    grep -qF "<h3>$(basename "$text") (MouseDrive)</h3>" "$output" || fail "the license text $(basename "$text") of $own_dir is missing from the generated file"
+done
 [[ -z $cantarell_font ]] || grep -qF 'id="cantarell"' "$output" || fail "the Cantarell notice is missing from the generated file"
 cat "$output" >"$html"
-echo "added ${#texts[@]} font license texts of $crate $version${cantarell_font:+ and the Cantarell notice} to $html"
+echo "added ${#texts[@]} font license texts of $crate $version, ${#own_texts[@]} of $own_dir${cantarell_font:+ and the Cantarell notice} to $html"

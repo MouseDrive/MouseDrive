@@ -230,7 +230,7 @@ pub fn show(
         {
             theme::primary_button(ui, label)
         } else {
-            ui.button(RichText::new(label).strong())
+            ui.button(theme::bold(label))
         };
         if response.clicked() {
             clicked = Some(action);
