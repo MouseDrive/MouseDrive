@@ -7,6 +7,10 @@ use crate::lang::{Lang, Strings, fill};
 pub const UPDATED_FROM: &str = "--updated-from";
 pub const ROLLED_BACK: &str = "--update-rolled-back";
 const MAX_VERSION_LEN: usize = 32;
+#[cfg(windows)]
+const PRIMARY_LANG_MASK: u16 = 0x3FF;
+#[cfg(windows)]
+const LANG_TURKISH: u16 = 0x1F;
 const LOCALE_VARS: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,11 +155,32 @@ pub fn unknown_warning(s: &Strings, arg: &str) -> String {
     fill(s.cli_unknown_arg, &[("arg", arg)])
 }
 
-pub fn env_lang() -> Lang {
-    let locale = LOCALE_VARS
+fn env_locale() -> Option<String> {
+    LOCALE_VARS
         .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
-    locale_lang(locale.as_deref())
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+}
+
+#[cfg(target_os = "linux")]
+pub fn os_lang() -> Lang {
+    locale_lang(env_locale().as_deref())
+}
+
+#[cfg(windows)]
+pub fn os_lang() -> Lang {
+    match env_locale() {
+        Some(locale) => locale_lang(Some(&locale)),
+        None => langid_lang(mousedrive::platform::ui_language_id()),
+    }
+}
+
+#[cfg(windows)]
+fn langid_lang(id: u16) -> Lang {
+    if id & PRIMARY_LANG_MASK == LANG_TURKISH {
+        Lang::Tr
+    } else {
+        Lang::En
+    }
 }
 
 fn locale_lang(locale: Option<&str>) -> Lang {

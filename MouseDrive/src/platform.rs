@@ -18,7 +18,7 @@ pub(crate) use linux::{Wake, drain, poll, pollfd};
 #[cfg(windows)]
 pub use win::{
     TimerResolution as ProcessGuard, alert, child_command, environment_summary,
-    raise_current_thread_priority, setup_process,
+    raise_current_thread_priority, setup_process, ui_language_id,
 };
 
 pub const APP_ID: &str = "io.github.MouseDrive.MouseDrive";

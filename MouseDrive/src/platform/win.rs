@@ -1,6 +1,7 @@
 use std::ffi::{OsStr, c_void};
 use std::process::Command;
 
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, HIGH_PRIORITY_CLASS,
@@ -99,6 +100,11 @@ pub fn setup_process() -> TimerResolution {
         crate::log::warn("güç kısıtlaması opt-out başarısız (eski Windows?)");
     }
     TimerResolution::request_1ms()
+}
+
+pub fn ui_language_id() -> u16 {
+    // SAFETY: GetUserDefaultUILanguage parametre almaz ve yalnızca bir dil kimliği döndürür.
+    unsafe { GetUserDefaultUILanguage() }
 }
 
 pub fn environment_summary() -> String {

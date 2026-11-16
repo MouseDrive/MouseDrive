@@ -25,8 +25,11 @@ pub struct Startup {
 impl Startup {
     pub fn load() -> Self {
         let config_path = config::config_path();
-        let loaded = config::load_startup(config_path.as_deref());
+        let mut loaded = config::load_startup(config_path.as_deref());
         let file_exists = config_path.as_deref().is_some_and(Path::exists);
+        if !file_exists && loaded.notices.is_empty() {
+            loaded.config.language = crate::cli::os_lang() as i32;
+        }
         let s = strings(Lang::from_i32(loaded.config.language));
         let exe_dir = config::exe_dir();
         let mut notices: Vec<Notice> =

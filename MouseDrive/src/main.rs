@@ -74,7 +74,7 @@ fn main() -> eframe::Result<()> {
             .skip(1)
             .map(|a| a.to_string_lossy().into_owned()),
     );
-    let cli_lang = cli::env_lang();
+    let cli_lang = cli::os_lang();
     match args.action {
         Action::Help => return print_stdout(&cli::help_text(strings(cli_lang))),
         Action::Version => return print_stdout(&cli::version_line()),
