@@ -7,6 +7,7 @@ mod closing;
 mod dashboard;
 mod diag;
 mod general_tab;
+mod icons;
 mod keybind;
 mod logo;
 mod monitor;

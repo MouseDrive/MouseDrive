@@ -629,6 +629,14 @@ pub struct Strings {
     pub csv_saved: &'static str,
     pub csv_failed: &'static str,
     pub btn_open_folder_short: &'static str,
+    pub state_on: &'static str,
+    pub state_off: &'static str,
+    pub lvl_info: &'static str,
+    pub lvl_warn: &'static str,
+    pub lvl_error: &'static str,
+    pub row_pass: &'static str,
+    pub row_fail: &'static str,
+    pub row_not_run: &'static str,
 }
 
 impl Strings {

@@ -14,6 +14,7 @@ use mousedrive::priority::ThreadPriority;
 use mousedrive::setup::format_version;
 use mousedrive::{input, instance};
 
+use super::icons::{self, Icon};
 use super::theme;
 use super::widgets::{Cx, output_name};
 use crate::lang::{Lang, Strings, fill, strings};
@@ -220,7 +221,10 @@ impl DiagUi {
             }
         });
         for w in warnings(snap, cx.s) {
-            ui.label(RichText::new(format!("⚠ {w}")).small().color(warn));
+            ui.horizontal(|ui| {
+                icons::show(ui, Icon::Warning, warn, cx.s.lvl_warn);
+                ui.label(RichText::new(w).small().color(warn));
+            });
         }
         if self.open {
             ui.label(RichText::new(summary_line(snap, cx.s, cx.lang)).small());

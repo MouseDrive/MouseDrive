@@ -9,6 +9,7 @@ use eframe::egui::{
 use mousedrive::config::Config;
 use mousedrive::keys::{KeyLabel, key_label};
 
+use super::icons::{self, Icon};
 use super::theme::{self, Palette, Text, text_on};
 use crate::lang::{Lang, Strings, fill, parse_num};
 
@@ -141,7 +142,11 @@ pub fn check_row(
         .labelled_by(l.id)
         .on_hover_text(tip)
         .changed();
-    let default_text = if default { "✔" } else { "–" };
+    let default_text = if default {
+        cx.s.state_on
+    } else {
+        cx.s.state_off
+    };
     if reset_cell(ui, cx, *value != default, default_text) {
         *value = default;
         changed = true;
@@ -189,9 +194,7 @@ fn reset_cell(ui: &mut Ui, cx: &Cx, differs: bool, default_text: &str) -> bool {
     ui.horizontal(|ui| {
         ui.label(RichText::new("•").color(cx.pal.accent))
             .on_hover_text(cx.s.tip_changed);
-        let button = ui.small_button("↺").on_hover_text(&tip);
-        button.widget_info(|| WidgetInfo::labeled(Role::Button, true, &tip));
-        button.clicked()
+        icons::button(ui, Icon::Reset, &tip, true, true).clicked()
     })
     .inner
 }

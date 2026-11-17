@@ -1,7 +1,8 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{RichText, Ui};
+use eframe::egui::Ui;
 
+use super::icons::{self, Icon};
 use super::widgets::Cx;
 
 const MAX_NOTICES: usize = 5;
@@ -61,13 +62,13 @@ impl Notices {
         let mut dismissed = None;
         for (i, notice) in self.items.iter().enumerate() {
             let visuals = ui.visuals();
-            let (icon, color) = match notice.level {
-                Level::Info => ("ℹ", visuals.text_color()),
-                Level::Warn => ("⚠", visuals.warn_fg_color),
-                Level::Error => ("⛔", visuals.error_fg_color),
+            let (icon, color, label) = match notice.level {
+                Level::Info => (Icon::Info, visuals.text_color(), cx.s.lvl_info),
+                Level::Warn => (Icon::Warning, visuals.warn_fg_color, cx.s.lvl_warn),
+                Level::Error => (Icon::Blocked, visuals.error_fg_color, cx.s.lvl_error),
             };
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(icon).color(color));
+                icons::show(ui, icon, color, label);
                 ui.label(&notice.text);
                 if let Some((label, url)) = notice.link {
                     ui.hyperlink_to(label, url);

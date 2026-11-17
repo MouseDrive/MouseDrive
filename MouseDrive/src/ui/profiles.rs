@@ -5,9 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use eframe::egui::{
-    Button, ComboBox, Context, Id, Key, Modal, RichText, Role, TextEdit, Ui, WidgetInfo,
-};
+use eframe::egui::{Button, ComboBox, Context, Id, Key, Modal, RichText, TextEdit, Ui};
 use mousedrive::config::Tuning;
 use mousedrive::control::{AbSide, Command, Shared, Snapshot};
 use mousedrive::disk::{DiskWriter, JobState, Pending};
@@ -18,6 +16,7 @@ use mousedrive::profiles::{
 };
 use mousedrive::session::Session;
 
+use super::icons::{self, Icon};
 use super::notices::{Level, Notice, Notices};
 use super::startup::{backup_result_notice_for, profile_corrected_notice};
 use super::theme;
@@ -589,18 +588,10 @@ fn close_choice(choice: Option<Choice>, should_close: bool) -> Option<Choice> {
 
 fn history_buttons(ui: &mut Ui, cx: &Cx, session: &mut Session) {
     let (can_undo, can_redo) = (session.can_undo(), session.can_redo());
-    let undo = ui
-        .add_enabled(can_undo, Button::new("⟲"))
-        .on_hover_text(cx.s.btn_undo);
-    undo.widget_info(|| WidgetInfo::labeled(Role::Button, can_undo, cx.s.btn_undo));
-    if undo.clicked() {
+    if icons::button(ui, Icon::Undo, cx.s.btn_undo, can_undo, false).clicked() {
         session.undo();
     }
-    let redo = ui
-        .add_enabled(can_redo, Button::new("⟳"))
-        .on_hover_text(cx.s.btn_redo);
-    redo.widget_info(|| WidgetInfo::labeled(Role::Button, can_redo, cx.s.btn_redo));
-    if redo.clicked() {
+    if icons::button(ui, Icon::Redo, cx.s.btn_redo, can_redo, false).clicked() {
         session.redo();
     }
 }

@@ -12,6 +12,7 @@ use mousedrive::setup::{
     Check, CheckId, CheckState, DeviceState, OpenErrorKind, Owner, SetupReport, format_version,
 };
 
+use super::icons::{self, Icon};
 use super::notices::Notices;
 use super::theme;
 use super::widgets::{Cx, bar, steering_bar};
@@ -308,15 +309,15 @@ impl SetupUi {
     }
 }
 
-fn state_icon(ui: &Ui, cx: &Cx, state: CheckState) -> RichText {
+fn state_icon(ui: &mut Ui, cx: &Cx, state: CheckState) {
     let v = ui.visuals();
-    match state {
-        CheckState::Pass => RichText::new("✔").color(cx.pal.ok),
-        CheckState::Warn => RichText::new("⚠").color(v.warn_fg_color),
-        CheckState::Fail => RichText::new("✖").color(v.error_fg_color),
-        CheckState::NotRun => RichText::new("○").color(v.weak_text_color()),
-    }
-    .strong()
+    let (icon, color, label) = match state {
+        CheckState::Pass => (Icon::Check, cx.pal.ok, cx.s.row_pass),
+        CheckState::Warn => (Icon::Warning, v.warn_fg_color, cx.s.lvl_warn),
+        CheckState::Fail => (Icon::Cross, v.error_fg_color, cx.s.row_fail),
+        CheckState::NotRun => (Icon::Pending, theme::MUTED, cx.s.row_not_run),
+    };
+    icons::show(ui, icon, color, label);
 }
 
 fn rows_grid(ui: &mut Ui, cx: &Cx, rows: &[Row]) {
@@ -325,8 +326,7 @@ fn rows_grid(ui: &mut Ui, cx: &Cx, rows: &[Row]) {
         .spacing([10.0, 8.0])
         .show(ui, |ui| {
             for row in rows {
-                let icon = state_icon(ui, cx, row.state);
-                ui.label(icon);
+                state_icon(ui, cx, row.state);
                 ui.vertical(|ui| {
                     ui.label(theme::bold(&row.title));
                     if !row.detail.is_empty() {

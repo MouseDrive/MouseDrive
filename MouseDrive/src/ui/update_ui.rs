@@ -3,6 +3,7 @@
 use eframe::egui::{Button, OpenUrl, Response, RichText, Ui};
 use mousedrive::config::Config;
 
+use super::icons::{self, Icon};
 use super::theme::{self, text_on};
 use super::widgets::Cx;
 use crate::lang::Strings;
@@ -89,16 +90,16 @@ impl UpdaterUi {
     fn offer(&self, ui: &mut Ui, cx: &Cx, info: &ReleaseInfo) {
         match self.checker.manual(info) {
             None => {
-                let label = format!("⬆ {} {}", cx.s.upd_update_btn, info.version);
-                let button = accent_button(ui, cx, &label).on_hover_text(cx.s.upd_update_tip);
+                let label = format!("{} {}", cx.s.upd_update_btn, info.version);
+                let button = upgrade_button(ui, cx, &label).on_hover_text(cx.s.upd_update_tip);
                 if button.clicked() {
                     self.checker.spawn_update(info.clone());
                 }
             }
             Some(manual) => {
-                let label = format!("⬆ {} {}", cx.s.upd_available, info.version);
+                let label = format!("{} {}", cx.s.upd_available, info.version);
                 let tip = format!("{}. {}", manual_text(manual, cx.s), cx.s.upd_manual_tip);
-                if accent_button(ui, cx, &label).on_hover_text(tip).clicked() {
+                if upgrade_button(ui, cx, &label).on_hover_text(tip).clicked() {
                     ui.ctx().open_url(OpenUrl::new_tab(info.html_url.clone()));
                 }
             }
@@ -133,6 +134,14 @@ fn accent_button(ui: &mut Ui, cx: &Cx, label: &str) -> Response {
     let bg = cx.pal.update;
     let text = theme::bold(label).color(text_on(bg));
     ui.add(Button::new(text).fill(bg))
+}
+
+fn upgrade_button(ui: &mut Ui, cx: &Cx, label: &str) -> Response {
+    let bg = cx.pal.update;
+    let text = theme::bold(label).color(text_on(bg));
+    let shown = Button::new((icons::slot(ui), text)).fill(bg).atom_ui(ui);
+    icons::fill_slot(ui, &shown, Icon::Up, text_on(bg));
+    shown.response
 }
 
 pub fn due(enabled: bool, last: i64, now: i64) -> bool {
