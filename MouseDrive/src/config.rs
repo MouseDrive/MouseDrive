@@ -154,6 +154,7 @@ pub struct Config {
     pub mouse_dpi: i32,
     pub mouse_device: String,
     pub steering_max_rate_pct_s: f64,
+    pub onboarding_bound: bool,
 
     #[serde(flatten)]
     pub tuning: Tuning,
@@ -190,6 +191,7 @@ impl Default for Config {
             mouse_dpi: 0,
             mouse_device: String::new(),
             steering_max_rate_pct_s: 0.0,
+            onboarding_bound: false,
 
             tuning: Tuning::default(),
         }

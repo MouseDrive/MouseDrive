@@ -237,11 +237,13 @@ impl App {
     }
 
     fn pull(&mut self, now_ms: f64) {
+        let binding = self.snap.binding;
         self.snap = self.shared.snapshot();
         let interval_ms = f64::from(self.session.config().thread_interval_ms.clamp(1, 20));
         self.loop_stalled = self.loop_watch.stalled(self.snap.tick, interval_ms, now_ms);
         self.setup.pull(&self.shared);
         self.session.sync_in(&*self.shared);
+        self.note_bind(binding);
         self.pull_devices();
         self.brake.tick(&self.snap, now_ms);
         if self.tab == Tab::Monitor {

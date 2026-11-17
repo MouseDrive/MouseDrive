@@ -658,4 +658,5 @@ Arch: sudo pacman -S {arch}",
     row_pass: "Geçti",
     row_fail: "Başarısız",
     row_not_run: "Henüz kontrol edilmedi",
+    step_done: "Tamamlandı",
 };
