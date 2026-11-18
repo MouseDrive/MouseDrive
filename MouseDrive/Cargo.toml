@@ -21,7 +21,6 @@ toml = "1.1"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"], optional = true }
 serde_json = { version = "1", optional = true }
 sha2 = { version = "0.11", optional = true }
-ureq = { version = "2", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
@@ -42,24 +41,28 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+ureq = { version = "3", default-features = false, features = ["gzip", "native-tls-no-default"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev = "0.13"
 libc = "0.2"
 winit = { version = "0.30", default-features = false, features = ["wayland", "wayland-dlopen", "wayland-csd-adwaita", "x11"] }
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
-webpki-roots = { version = "1", optional = true }
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider"], optional = true }
+webpki-root-certs = { version = "1", optional = true }
 
 [features]
 default = ["updater"]
 updater = [
     "dep:flate2",
+    "dep:rustls",
     "dep:rustls-native-certs",
     "dep:serde_json",
     "dep:sha2",
     "dep:ureq",
-    "dep:webpki-roots",
+    "dep:webpki-root-certs",
     "dep:zip",
 ]
 

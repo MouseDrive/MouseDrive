@@ -7,8 +7,10 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use mousedrive::log;
+use ureq::http::{StatusCode, Uri};
 #[cfg(target_os = "linux")]
-use ureq::rustls::{self, ClientConfig, RootCertStore};
+use ureq::tls::Certificate;
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use super::error::UpdateError;
 
@@ -37,8 +39,8 @@ impl Agents {
         let Some(proxied) = &self.proxied else {
             return &self.direct;
         };
-        match self.direct.get(url).request_url() {
-            Ok(target) if bypasses(target.host(), &self.no_proxy) => &self.direct,
+        match url.parse::<Uri>().ok().as_ref().and_then(Uri::host) {
+            Some(host) if bypasses(host, &self.no_proxy) => &self.direct,
             _ => proxied,
         }
     }
@@ -50,24 +52,20 @@ fn agents() -> &'static Agents {
 }
 
 fn build_agents(env: &dyn Fn(&str) -> Option<String>) -> Agents {
-    #[cfg(target_os = "linux")]
     let tls = tls_config();
-    let builder = || {
-        let builder = ureq::AgentBuilder::new()
+    let agent = |proxy: Option<ureq::Proxy>| -> ureq::Agent {
+        ureq::Agent::config_builder()
             .user_agent(USER_AGENT)
-            .try_proxy_from_env(false);
-        #[cfg(target_os = "linux")]
-        let builder = match &tls {
-            Some(config) => builder.tls_config(Arc::clone(config)),
-            None => builder,
-        };
-        builder
+            .proxy(proxy)
+            .tls_config(tls.clone())
+            .build()
+            .into()
     };
     let proxied = choose_proxy(env).map(|(name, proxy)| {
         log::info(&format!(
             "güncelleme bağlantısı ortamdaki proxy ayarını kullanıyor ({name})"
         ));
-        builder().proxy(proxy).build()
+        agent(Some(proxy))
     });
     let no_proxy = no_proxy_list(env);
     if proxied.is_some() && !no_proxy.is_empty() {
@@ -77,7 +75,7 @@ fn build_agents(env: &dyn Fn(&str) -> Option<String>) -> Agents {
         ));
     }
     Agents {
-        direct: builder().build(),
+        direct: agent(None),
         proxied,
         no_proxy,
     }
@@ -149,35 +147,42 @@ fn bypasses(host: &str, no_proxy: &[String]) -> bool {
 }
 
 pub(super) fn get_json(url: &str) -> Result<String, UpdateError> {
-    let response = agents()
+    let mut response = agents()
         .for_url(url)
         .get(url)
-        .set("Accept", "application/vnd.github+json")
-        .timeout(HTTP_TIMEOUT)
+        .header("Accept", "application/vnd.github+json")
+        .config()
+        .timeout_global(Some(HTTP_TIMEOUT))
+        .build()
         .call()
         .map_err(|e| network_error(url, e))?;
-    response.into_string().map_err(|e| UpdateError::Network {
-        url: url.to_string(),
-        detail: e.to_string(),
-    })
+    response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| network_error(url, e))
 }
 
 pub(super) fn download(url: &str, limit: u64) -> Result<Vec<u8>, UpdateError> {
-    let response = agents()
+    let mut response = agents()
         .for_url(url)
         .get(url)
-        .timeout(DOWNLOAD_TIMEOUT)
+        .config()
+        .timeout_global(Some(DOWNLOAD_TIMEOUT))
+        .build()
         .call()
         .map_err(|e| network_error(url, e))?;
     let announced = response
-        .header("Content-Length")
+        .headers()
+        .get("Content-Length")
+        .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse::<u64>().ok());
     if exceeds(announced, limit) {
         return Err(too_large(url, limit));
     }
     let mut buf = Vec::new();
     response
-        .into_reader()
+        .body_mut()
+        .as_reader()
         .take(limit + 1)
         .read_to_end(&mut buf)
         .map_err(|e| UpdateError::Network {
@@ -203,10 +208,14 @@ fn too_large(url: &str, limit: u64) -> UpdateError {
 
 fn network_error(url: &str, error: ureq::Error) -> UpdateError {
     let detail = match error {
-        ureq::Error::Status(code, response) => {
-            format!("HTTP {code} {}", response.status_text())
+        ureq::Error::StatusCode(code) => {
+            let reason = StatusCode::from_u16(code)
+                .ok()
+                .and_then(|status| status.canonical_reason())
+                .unwrap_or_default();
+            format!("HTTP {code} {reason}").trim_end().to_string()
         }
-        ureq::Error::Transport(transport) => transport.to_string(),
+        other => other.to_string(),
     };
     UpdateError::Network {
         url: url.to_string(),
@@ -214,29 +223,29 @@ fn network_error(url: &str, error: ureq::Error) -> UpdateError {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn tls_config() -> Option<Arc<ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let builder = ClientConfig::builder_with_provider(provider)
-        .with_protocol_versions(&[&rustls::version::TLS12, &rustls::version::TLS13])
-        .map_err(|e| {
-            log::warn(&format!(
-                "TLS ayarı kurulamadı, varsayılan kullanılıyor: {e}"
-            ))
-        })
-        .ok()?;
-    Some(Arc::new(
-        builder
-            .with_root_certificates(tls_roots())
-            .with_no_client_auth(),
-    ))
+#[cfg(windows)]
+fn tls_config() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build()
 }
 
 #[cfg(target_os = "linux")]
-fn tls_roots() -> RootCertStore {
-    let mut roots = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
+fn tls_config() -> TlsConfig {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::Specific(Arc::new(tls_roots())))
+        .unversioned_rustls_crypto_provider(provider)
+        .build()
+}
+
+#[cfg(target_os = "linux")]
+fn tls_roots() -> Vec<Certificate<'static>> {
+    let bundled = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .map(|cert| Certificate::from_der(cert.as_ref()));
     let native = rustls_native_certs::load_native_certs();
     if let Some(first) = native.errors.first() {
         log::warn(&format!(
@@ -244,9 +253,13 @@ fn tls_roots() -> RootCertStore {
             native.errors.len()
         ));
     }
-    let (added, ignored) = roots.add_parsable_certificates(native.certs);
     log::info(&format!(
-        "güncelleme bağlantısı için {added} sistem kök sertifikası eklendi ({ignored} geçersiz)"
+        "güncelleme bağlantısı için {} sistem kök sertifikası okundu",
+        native.certs.len()
     ));
-    roots
+    let system = native
+        .certs
+        .iter()
+        .map(|cert| Certificate::from_der(cert.as_ref()).to_owned());
+    bundled.chain(system).collect()
 }

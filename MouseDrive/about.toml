@@ -19,5 +19,5 @@ private = { ignore = true }
 [epaint_default_fonts]
 accepted = ["OFL-1.1", "Ubuntu-font-1.0"]
 
-[webpki-roots]
+[webpki-root-certs]
 accepted = ["CDLA-Permissive-2.0"]
