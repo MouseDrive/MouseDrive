@@ -2,7 +2,7 @@
 
 use eframe::egui::{CollapsingHeader, RichText, Ui};
 use egui_plot::{Line, Plot, PlotPoints, Points};
-use mousedrive::config::Tuning;
+use mousedrive::config::{Tuning, ranges};
 use mousedrive::logic::throttle_cut_factor;
 use mousedrive::preview::{cut_curve, cut_summary};
 
@@ -136,7 +136,7 @@ fn ramp_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.ramp,
         s.tip_ramp,
         f64::from(d.throttle_ramp_ms),
-        10.0..=1000.0,
+        ranges::span(&ranges::THROTTLE_RAMP_MS),
         Fmt::Num(0),
     );
     param_row_i32(ui, cx, &ramp, &mut t.throttle_ramp_ms);
@@ -144,7 +144,7 @@ fn ramp_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.drop,
         s.tip_drop,
         f64::from(d.throttle_drop_ms),
-        5.0..=200.0,
+        ranges::span(&ranges::THROTTLE_DROP_MS),
         Fmt::Num(0),
     );
     param_row_i32(ui, cx, &drop, &mut t.throttle_drop_ms);
@@ -156,7 +156,7 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.cut_start,
         s.tip_cut_start,
         d.throttle_cut_start,
-        0.0..=0.5,
+        ranges::THROTTLE_CUT_START,
         CUT_FMT,
     );
     param_row(ui, cx, &start, &mut t.throttle_cut_start);
@@ -164,7 +164,7 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.cut_end,
         s.tip_cut_end,
         d.throttle_cut_max,
-        0.3..=1.0,
+        ranges::THROTTLE_CUT_MAX,
         CUT_FMT,
     );
     param_row(ui, cx, &end, &mut t.throttle_cut_max);
@@ -172,7 +172,7 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.cut_floor,
         s.tip_cut_floor,
         d.throttle_min_cut_at_full,
-        0.3..=0.95,
+        ranges::THROTTLE_MIN_CUT_AT_FULL,
         Fmt::PCT0,
     );
     param_row(ui, cx, &floor, &mut t.throttle_min_cut_at_full);
@@ -180,7 +180,7 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.cut_exp,
         s.tip_cut_exp,
         d.throttle_curve_exp,
-        0.5..=4.0,
+        ranges::THROTTLE_CURVE_EXP,
         Fmt::Num(2),
     );
     param_row(ui, cx, &exp, &mut t.throttle_curve_exp);

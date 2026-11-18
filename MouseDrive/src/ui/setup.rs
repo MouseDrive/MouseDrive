@@ -382,8 +382,12 @@ fn device_number(ui: &mut Ui, cx: &Cx, device_id: &mut i32) {
         let label = ui
             .label(cx.s.device_number)
             .on_hover_text(cx.s.tip_vjoy_device);
-        ui.add(DragValue::new(device_id).range(1..=16).speed(0.05))
-            .labelled_by(label.id);
+        ui.add(
+            DragValue::new(device_id)
+                .range(mousedrive::config::ranges::VJOY_DEVICE_ID)
+                .speed(0.05),
+        )
+        .labelled_by(label.id);
     });
 }
 

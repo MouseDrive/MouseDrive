@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
 use eframe::egui::{ComboBox, DragValue, OpenUrl, RichText, Ui};
-use mousedrive::config::{Config, MOUSE_DPI_RANGE, UI_ZOOM_RANGE};
+use mousedrive::config::{Config, MOUSE_DPI_RANGE, UI_ZOOM_RANGE, ranges};
 use mousedrive::control::{Command, Shared, Snapshot};
 use mousedrive::input::{self, DeviceFilter, MouseInfo};
 use mousedrive::status::Cue;
@@ -93,7 +93,7 @@ fn output(ui: &mut Ui, cx: &Cx, cfg: &mut Config, snap: &Snapshot) {
                 s.vjoy_device,
                 s.tip_vjoy_device,
                 f64::from(d.vjoy_device_id),
-                1.0..=16.0,
+                ranges::span(&ranges::VJOY_DEVICE_ID),
                 Fmt::Num(0),
             );
             param_row_i32(ui, cx, &device, &mut cfg.vjoy_device_id);
@@ -276,7 +276,7 @@ fn feedback(ui: &mut Ui, cx: &Cx, cfg: &mut Config, shared: &Shared) {
                 s.volume,
                 s.sounds,
                 f64::from(d.sound_volume),
-                0.0..=100.0,
+                ranges::span(&ranges::SOUND_VOLUME),
                 Fmt::Num(0),
             );
             param_row_i32(ui, cx, &volume, &mut cfg.sound_volume);

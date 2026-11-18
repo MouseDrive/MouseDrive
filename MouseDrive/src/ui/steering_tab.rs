@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
 use eframe::egui::{CollapsingHeader, DragValue, RichText, Ui};
-use mousedrive::config::{Config, Tuning};
+use mousedrive::config::{Config, Tuning, ranges};
 use mousedrive::ergonomics::{cm_for_full_lock, counts_for_full_lock, sens_for_cm};
 use mousedrive::logic::SteeringMode;
 
@@ -9,7 +9,6 @@ use super::theme;
 use super::widgets::{Cx, Fmt, Param, combo_row, grid, param_row};
 use crate::lang::{fill, parse_num};
 
-const SENS_RANGE: std::ops::RangeInclusive<f64> = 0.5..=10.0;
 const CM_RANGE: std::ops::RangeInclusive<f64> = 1.0..=100.0;
 
 pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
@@ -18,7 +17,13 @@ pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
     theme::card(ui, |ui| {
         theme::hint(ui, s.steering_help);
         grid(ui, "steer_sens", |ui| {
-            let p = Param::new(s.sens, s.tip_sens, d.mouse_sens, SENS_RANGE, Fmt::Num(2));
+            let p = Param::new(
+                s.sens,
+                s.tip_sens,
+                d.mouse_sens,
+                ranges::MOUSE_SENS,
+                Fmt::Num(2),
+            );
             param_row(ui, cx, &p, &mut cfg.tuning.mouse_sens);
         });
         ergonomics(ui, cx, cfg);
@@ -90,7 +95,8 @@ fn ergonomics(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
             .on_hover_text(s.tip_cm_input)
             .changed();
         if let Some(sens) = sens_for_cm(value, scale, sat, dpi).filter(|_| edited) {
-            cfg.tuning.mouse_sens = sens.clamp(*SENS_RANGE.start(), *SENS_RANGE.end());
+            cfg.tuning.mouse_sens =
+                sens.clamp(*ranges::MOUSE_SENS.start(), *ranges::MOUSE_SENS.end());
         }
     });
 }
@@ -100,13 +106,19 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
     match mode {
         SteeringMode::Linear => {}
         SteeringMode::Expo => {
-            let p = Param::new(s.expo, s.tip_expo, d.steering_expo, 0.5..=3.0, Fmt::Num(2));
+            let p = Param::new(
+                s.expo,
+                s.tip_expo,
+                d.steering_expo,
+                ranges::STEERING_EXPO,
+                Fmt::Num(2),
+            );
             param_row(ui, cx, &p, &mut t.steering_expo);
             let linear = Param::new(
                 s.expo_linear,
                 s.tip_expo_linear,
                 d.steering_expo_linear,
-                0.0..=1.0,
+                ranges::STEERING_EXPO_LINEAR,
                 Fmt::PCT0,
             );
             param_row(ui, cx, &linear, &mut t.steering_expo_linear);
@@ -116,7 +128,7 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.smoothing,
                 s.tip_smoothing,
                 d.steering_smoothing_ms,
-                0.0..=200.0,
+                ranges::STEERING_SMOOTHING_MS,
                 Fmt::Num(1),
             );
             param_row(ui, cx, &p, &mut t.steering_smoothing_ms);
@@ -126,7 +138,7 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.spring,
                 s.tip_spring,
                 d.steering_spring_strength,
-                0.0..=1.0,
+                ranges::STEERING_SPRING_STRENGTH,
                 Fmt::Num(2),
             );
             param_row(ui, cx, &p, &mut t.steering_spring_strength);
@@ -136,7 +148,7 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.adaptive_cutoff,
                 s.tip_adaptive_cutoff,
                 d.steering_adaptive_min_cutoff_hz,
-                0.5..=30.0,
+                ranges::STEERING_ADAPTIVE_MIN_CUTOFF_HZ,
                 Fmt::Num(1),
             );
             param_row(ui, cx, &cutoff, &mut t.steering_adaptive_min_cutoff_hz);
@@ -144,7 +156,7 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.adaptive_beta,
                 s.tip_adaptive_beta,
                 d.steering_adaptive_beta,
-                0.0..=50.0,
+                ranges::STEERING_ADAPTIVE_BETA,
                 Fmt::Num(1),
             );
             param_row(ui, cx, &beta, &mut t.steering_adaptive_beta);
@@ -158,7 +170,7 @@ fn shape_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.deadzone,
         s.tip_deadzone,
         d.steering_deadzone,
-        0.0..=0.5,
+        ranges::STEERING_DEADZONE,
         Fmt::PCT1,
     );
     param_row(ui, cx, &dz, &mut t.steering_deadzone);
@@ -166,7 +178,7 @@ fn shape_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.saturation,
         s.tip_saturation,
         d.steering_saturation,
-        0.5..=1.0,
+        ranges::STEERING_SATURATION,
         Fmt::PCT0,
     );
     param_row(ui, cx, &sat, &mut t.steering_saturation);
@@ -180,7 +192,7 @@ fn advanced(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
             s.max_rate,
             s.tip_max_rate,
             d.steering_max_rate_pct_s,
-            0.0..=10000.0,
+            ranges::STEERING_MAX_RATE_PCT_S,
             Fmt::Num(0),
         );
         param_row(ui, cx, &rate, &mut cfg.steering_max_rate_pct_s);
@@ -188,7 +200,7 @@ fn advanced(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
             s.dpi_scale,
             s.tip_dpi_scale,
             d.mouse_dpi_scale,
-            0.5..=2.0,
+            ranges::MOUSE_DPI_SCALE,
             Fmt::Num(2),
         );
         param_row(ui, cx, &scale, &mut cfg.mouse_dpi_scale);

@@ -2,7 +2,7 @@
 
 use eframe::egui::{CollapsingHeader, Color32, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
-use mousedrive::config::Tuning;
+use mousedrive::config::{Tuning, ranges};
 use mousedrive::control::Snapshot;
 use mousedrive::curve::Curve;
 use mousedrive::logic::BrakePhase;
@@ -181,7 +181,7 @@ fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.brake_ceiling,
             s.tip_brake_ceiling,
             d.brake_max_output,
-            0.1..=1.0,
+            ranges::BRAKE_MAX_OUTPUT,
             Fmt::PCT0,
         );
         param_row(ui, cx, &ceiling, &mut t.brake_max_output);
@@ -189,7 +189,7 @@ fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.fill_ms,
             s.tip_fill_ms,
             f64::from(d.brake_fast_apply_ms),
-            1.0..=200.0,
+            ranges::span(&ranges::BRAKE_FAST_APPLY_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &fill, &mut t.brake_fast_apply_ms);
@@ -197,7 +197,7 @@ fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.release_ms,
             s.tip_release_ms,
             f64::from(d.brake_fast_release_ms),
-            10.0..=500.0,
+            ranges::span(&ranges::BRAKE_FAST_RELEASE_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &release, &mut t.brake_fast_release_ms);
@@ -234,7 +234,7 @@ fn fill_and_full(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.hold_ms,
             s.tip_hold_ms,
             f64::from(d.brake_hold_ms),
-            100.0..=3000.0,
+            ranges::span(&ranges::BRAKE_HOLD_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &p, &mut t.brake_hold_ms);
@@ -249,7 +249,7 @@ fn decay(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.decay_ms,
             s.tip_decay_ms,
             f64::from(d.brake_release_total_ms),
-            200.0..=5000.0,
+            ranges::span(&ranges::BRAKE_RELEASE_TOTAL_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &ms, &mut t.brake_release_total_ms);
@@ -257,7 +257,7 @@ fn decay(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.decay_exp,
             s.tip_decay_exp,
             d.brake_release_accel_exp,
-            0.5..=4.0,
+            ranges::BRAKE_RELEASE_ACCEL_EXP,
             Fmt::Num(2),
         );
         param_row(ui, cx, &exp, &mut t.brake_release_accel_exp);
@@ -265,7 +265,7 @@ fn decay(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.floor_base,
             s.tip_floor_base,
             d.brake_min_ratio_base,
-            0.0..=1.0,
+            ranges::BRAKE_MIN_RATIO_BASE,
             Fmt::PCT0,
         );
         param_row(ui, cx, &base, &mut t.brake_min_ratio_base);
@@ -296,7 +296,7 @@ fn trail_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.floor_max,
         s.tip_floor_max,
         d.brake_min_ratio_max,
-        0.0..=1.0,
+        ranges::BRAKE_MIN_RATIO_MAX,
         Fmt::PCT0,
     );
     param_row(ui, cx, &max, &mut t.brake_min_ratio_max);
@@ -304,7 +304,7 @@ fn trail_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.floor_exp,
         s.tip_floor_exp,
         d.brake_curve_exp,
-        0.5..=4.0,
+        ranges::BRAKE_CURVE_EXP,
         Fmt::Num(2),
     );
     param_row(ui, cx, &exp, &mut t.brake_curve_exp);
@@ -318,7 +318,7 @@ fn after_release(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.post_hold_ratio,
             s.tip_post_hold_ratio,
             d.brake_after_release_hold_ratio,
-            0.0..=0.5,
+            ranges::BRAKE_AFTER_RELEASE_HOLD_RATIO,
             Fmt::PCT0,
         );
         param_row(ui, cx, &ratio, &mut t.brake_after_release_hold_ratio);
@@ -326,7 +326,7 @@ fn after_release(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.post_hold_ms,
             s.tip_post_hold_ms,
             f64::from(d.brake_after_release_hold_ms),
-            0.0..=3000.0,
+            ranges::span(&ranges::BRAKE_AFTER_RELEASE_HOLD_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &ms, &mut t.brake_after_release_hold_ms);
@@ -334,7 +334,7 @@ fn after_release(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             s.tap_ms,
             s.tip_tap_ms,
             f64::from(d.brake_tap_ms),
-            10.0..=500.0,
+            ranges::span(&ranges::BRAKE_TAP_MS),
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &tap, &mut t.brake_tap_ms);

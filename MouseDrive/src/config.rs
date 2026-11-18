@@ -8,9 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::curve::Curve;
 use crate::ioerr::IoFailure;
-use crate::logic::filters::{MAX_SMOOTHING_MS, tau_from_legacy_alpha};
+use crate::logic::filters::tau_from_legacy_alpha;
 
 mod portable;
+pub mod ranges;
 
 pub use self::portable::{Portable, exe_dir, log_portable_mode, portable_dir, portable_mode};
 
@@ -199,21 +200,23 @@ impl Default for Config {
 }
 
 macro_rules! clamp_i {
-    ($s:ident, $out:ident, $f:ident, $min:expr, $max:expr) => {
-        if $s.$f < $min || $s.$f > $max {
-            $s.$f = $s.$f.clamp($min, $max);
+    ($s:ident, $out:ident, $f:ident, $range:expr) => {
+        let range = $range;
+        if !range.contains(&$s.$f) {
+            $s.$f = $s.$f.clamp(*range.start(), *range.end());
             $out.push(stringify!($f));
         }
     };
 }
 
 macro_rules! clamp_f {
-    ($s:ident, $d:ident, $out:ident, $f:ident, $min:expr, $max:expr) => {
+    ($s:ident, $d:ident, $out:ident, $f:ident, $range:expr) => {
+        let range = $range;
         if !$s.$f.is_finite() {
             $s.$f = $d.$f;
             $out.push(stringify!($f));
-        } else if $s.$f < $min || $s.$f > $max {
-            $s.$f = $s.$f.clamp($min, $max);
+        } else if !range.contains(&$s.$f) {
+            $s.$f = $s.$f.clamp(*range.start(), *range.end());
             $out.push(stringify!($f));
         }
     };
@@ -232,36 +235,117 @@ impl Tuning {
         let d = Tuning::default();
         let mut out = Vec::new();
 
-        clamp_f!(self, d, out, mouse_sens, 0.5, 10.0);
-        clamp_i!(self, out, steering_mode, 0, 4);
-        clamp_f!(self, d, out, steering_expo, 0.5, 3.0);
-        clamp_f!(self, d, out, steering_expo_linear, 0.0, 1.0);
-        clamp_f!(self, d, out, steering_smoothing_ms, 0.0, MAX_SMOOTHING_MS);
-        clamp_f!(self, d, out, steering_adaptive_min_cutoff_hz, 0.5, 30.0);
-        clamp_f!(self, d, out, steering_adaptive_beta, 0.0, 50.0);
-        clamp_f!(self, d, out, steering_deadzone, 0.0, 0.5);
-        clamp_f!(self, d, out, steering_saturation, 0.5, 1.0);
-        clamp_f!(self, d, out, steering_spring_strength, 0.0, 1.0);
+        clamp_f!(self, d, out, mouse_sens, ranges::MOUSE_SENS);
+        clamp_i!(self, out, steering_mode, ranges::STEERING_MODE);
+        clamp_f!(self, d, out, steering_expo, ranges::STEERING_EXPO);
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_expo_linear,
+            ranges::STEERING_EXPO_LINEAR
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_smoothing_ms,
+            ranges::STEERING_SMOOTHING_MS
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_adaptive_min_cutoff_hz,
+            ranges::STEERING_ADAPTIVE_MIN_CUTOFF_HZ
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_adaptive_beta,
+            ranges::STEERING_ADAPTIVE_BETA
+        );
+        clamp_f!(self, d, out, steering_deadzone, ranges::STEERING_DEADZONE);
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_saturation,
+            ranges::STEERING_SATURATION
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_spring_strength,
+            ranges::STEERING_SPRING_STRENGTH
+        );
 
-        clamp_f!(self, d, out, throttle_curve_exp, 0.5, 4.0);
-        clamp_f!(self, d, out, throttle_min_cut_at_full, 0.3, 0.95);
-        clamp_f!(self, d, out, throttle_cut_start, 0.0, 0.5);
-        clamp_f!(self, d, out, throttle_cut_max, 0.3, 1.0);
-        clamp_i!(self, out, throttle_ramp_ms, 10, 1000);
-        clamp_i!(self, out, throttle_drop_ms, 5, 200);
+        clamp_f!(self, d, out, throttle_curve_exp, ranges::THROTTLE_CURVE_EXP);
+        clamp_f!(
+            self,
+            d,
+            out,
+            throttle_min_cut_at_full,
+            ranges::THROTTLE_MIN_CUT_AT_FULL
+        );
+        clamp_f!(self, d, out, throttle_cut_start, ranges::THROTTLE_CUT_START);
+        clamp_f!(self, d, out, throttle_cut_max, ranges::THROTTLE_CUT_MAX);
+        clamp_i!(self, out, throttle_ramp_ms, ranges::THROTTLE_RAMP_MS);
+        clamp_i!(self, out, throttle_drop_ms, ranges::THROTTLE_DROP_MS);
 
-        clamp_f!(self, d, out, brake_max_output, 0.1, 1.0);
-        clamp_i!(self, out, brake_fast_apply_ms, 1, 200);
-        clamp_i!(self, out, brake_hold_ms, 100, 3000);
-        clamp_i!(self, out, brake_release_total_ms, 200, 5000);
-        clamp_f!(self, d, out, brake_release_accel_exp, 0.5, 4.0);
-        clamp_i!(self, out, brake_fast_release_ms, 10, 500);
-        clamp_i!(self, out, brake_tap_ms, 10, 500);
-        clamp_f!(self, d, out, brake_min_ratio_base, 0.0, 1.0);
-        clamp_f!(self, d, out, brake_min_ratio_max, 0.0, 1.0);
-        clamp_f!(self, d, out, brake_curve_exp, 0.5, 4.0);
-        clamp_f!(self, d, out, brake_after_release_hold_ratio, 0.0, 0.5);
-        clamp_i!(self, out, brake_after_release_hold_ms, 0, 3000);
+        clamp_f!(self, d, out, brake_max_output, ranges::BRAKE_MAX_OUTPUT);
+        clamp_i!(self, out, brake_fast_apply_ms, ranges::BRAKE_FAST_APPLY_MS);
+        clamp_i!(self, out, brake_hold_ms, ranges::BRAKE_HOLD_MS);
+        clamp_i!(
+            self,
+            out,
+            brake_release_total_ms,
+            ranges::BRAKE_RELEASE_TOTAL_MS
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            brake_release_accel_exp,
+            ranges::BRAKE_RELEASE_ACCEL_EXP
+        );
+        clamp_i!(
+            self,
+            out,
+            brake_fast_release_ms,
+            ranges::BRAKE_FAST_RELEASE_MS
+        );
+        clamp_i!(self, out, brake_tap_ms, ranges::BRAKE_TAP_MS);
+        clamp_f!(
+            self,
+            d,
+            out,
+            brake_min_ratio_base,
+            ranges::BRAKE_MIN_RATIO_BASE
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            brake_min_ratio_max,
+            ranges::BRAKE_MIN_RATIO_MAX
+        );
+        clamp_f!(self, d, out, brake_curve_exp, ranges::BRAKE_CURVE_EXP);
+        clamp_f!(
+            self,
+            d,
+            out,
+            brake_after_release_hold_ratio,
+            ranges::BRAKE_AFTER_RELEASE_HOLD_RATIO
+        );
+        clamp_i!(
+            self,
+            out,
+            brake_after_release_hold_ms,
+            ranges::BRAKE_AFTER_RELEASE_HOLD_MS
+        );
 
         check_curve!(self, out, throttle_rise_curve);
         check_curve!(self, out, throttle_fall_curve);
@@ -288,28 +372,21 @@ impl Config {
         let d = Config::default();
         let mut out = Vec::new();
 
-        clamp_i!(self, out, thread_interval_ms, 1, 20);
-        clamp_i!(self, out, capture_toggle_key, 1, 255);
-        clamp_i!(self, out, language, 0, LANGUAGE_COUNT - 1);
-        clamp_i!(self, out, vjoy_device_id, 1, 16);
+        clamp_i!(self, out, thread_interval_ms, ranges::THREAD_INTERVAL_MS);
+        clamp_i!(self, out, capture_toggle_key, ranges::CAPTURE_TOGGLE_KEY);
+        clamp_i!(self, out, language, 0..=LANGUAGE_COUNT - 1);
+        clamp_i!(self, out, vjoy_device_id, ranges::VJOY_DEVICE_ID);
         if crate::profiles::validate_name(&self.active_profile).is_err() {
             self.active_profile = DEFAULT_PROFILE.to_string();
             out.push("active_profile");
         }
 
-        clamp_i!(self, out, gear_up_key, 1, 255);
-        clamp_i!(self, out, gear_down_key, 1, 255);
-        clamp_i!(self, out, ab_toggle_key, 0, 255);
+        clamp_i!(self, out, gear_up_key, ranges::GEAR_UP_KEY);
+        clamp_i!(self, out, gear_down_key, ranges::GEAR_DOWN_KEY);
+        clamp_i!(self, out, ab_toggle_key, ranges::AB_TOGGLE_KEY);
 
-        clamp_i!(self, out, sound_volume, 0, 100);
-        clamp_f!(
-            self,
-            d,
-            out,
-            ui_zoom,
-            *UI_ZOOM_RANGE.start(),
-            *UI_ZOOM_RANGE.end()
-        );
+        clamp_i!(self, out, sound_volume, ranges::SOUND_VOLUME);
+        clamp_f!(self, d, out, ui_zoom, UI_ZOOM_RANGE);
 
         if self.last_update_check < 0 {
             self.last_update_check = 0;
@@ -320,7 +397,7 @@ impl Config {
             out.push("skipped_version");
         }
 
-        clamp_f!(self, d, out, mouse_dpi_scale, 0.5, 2.0);
+        clamp_f!(self, d, out, mouse_dpi_scale, ranges::MOUSE_DPI_SCALE);
         if self.mouse_dpi != 0 && !MOUSE_DPI_RANGE.contains(&self.mouse_dpi) {
             self.mouse_dpi = self
                 .mouse_dpi
@@ -331,7 +408,13 @@ impl Config {
             self.mouse_device.clear();
             out.push("mouse_device");
         }
-        clamp_f!(self, d, out, steering_max_rate_pct_s, 0.0, 10000.0);
+        clamp_f!(
+            self,
+            d,
+            out,
+            steering_max_rate_pct_s,
+            ranges::STEERING_MAX_RATE_PCT_S
+        );
 
         out.extend(self.tuning.validate());
         out
