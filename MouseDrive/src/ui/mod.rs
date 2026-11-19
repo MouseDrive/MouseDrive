@@ -590,6 +590,7 @@ impl App {
             notices: &mut self.notices,
         };
         self.profiles.dialogs(ctx, cx, &mut env);
+        self.notices.toasts(ctx, cx, now_ms);
     }
 
     fn push(&mut self, ctx: &Context, now_ms: f64) {
