@@ -17,6 +17,7 @@ const STALL_INTERVALS: f64 = 5.0;
 const STALL_MIN_MS: f64 = 250.0;
 const STALL_STARTUP_MS: f64 = 3000.0;
 const DETAIL_ID: &str = "status_detail";
+const LEAD_GAP: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -201,42 +202,47 @@ pub fn detail(snap: &Snapshot, setup: &SetupInfo, cfg: &Config, s: &Strings, lan
     }
 }
 
-pub fn show(
-    ui: &mut Ui,
-    cx: &Cx,
-    snap: &Snapshot,
-    setup: &SetupInfo,
-    cfg: &Config,
-    stalled: bool,
-    hints: &InputHints,
-) -> Option<Action> {
-    let status = snap.status;
-    let action = action_for_snapshot(snap);
-    let key = key_text(cx.s, cfg.capture_toggle_key);
-    let mut clicked = None;
-    ui.horizontal_wrapped(|ui| {
-        logo::lockup(ui, theme::SURFACE);
-        ui.label(
-            RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                .small()
-                .color(theme::MUTED),
-        );
-        ui.add_space(10.0);
-        pill(ui, cx.s.status_labels[status.index()], status_color(status));
-        let label = action_label(action, cx.s, &key);
-        let response = if action == Action::Start
-            || action == Action::OpenSetup
-            || action == Action::Reconnect
-        {
+pub struct View<'a> {
+    pub snap: &'a Snapshot,
+    pub setup: &'a SetupInfo,
+    pub cfg: &'a Config,
+    pub stalled: bool,
+    pub hints: &'a InputHints,
+}
+
+pub fn lead(ui: &mut Ui, cx: &Cx, view: &View) -> Option<Action> {
+    let status = view.snap.status;
+    let action = action_for_snapshot(view.snap);
+    let key = key_text(cx.s, view.cfg.capture_toggle_key);
+    logo::lockup(ui, theme::SURFACE);
+    ui.label(
+        RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+            .small()
+            .color(theme::MUTED),
+    );
+    ui.add_space(LEAD_GAP);
+    pill(ui, cx.s.status_labels[status.index()], status_color(status));
+    let label = action_label(action, cx.s, &key);
+    let response =
+        if action == Action::Start || action == Action::OpenSetup || action == Action::Reconnect {
             theme::primary_button(ui, label)
         } else {
             ui.button(theme::bold(label))
         };
-        if response.clicked() {
-            clicked = Some(action);
-        }
-        chips(ui, cx, snap, cfg);
-    });
+    response.clicked().then_some(action)
+}
+
+pub fn details(ui: &mut Ui, cx: &Cx, view: &View) -> Option<Action> {
+    let View {
+        snap,
+        setup,
+        cfg,
+        stalled,
+        hints,
+    } = *view;
+    let status = snap.status;
+    let key = key_text(cx.s, cfg.capture_toggle_key);
+    let mut clicked = None;
     let warn = ui.visuals().warn_fg_color;
     let (text, color) = if stalled {
         (cx.s.det_loop_stalled.to_string(), warn)
@@ -268,7 +274,8 @@ fn input_lost_hint<'a>(snap: &Snapshot, s: &'a Strings) -> Option<&'a str> {
     (snap.drops_since_center > 0).then_some(s.det_input_lost)
 }
 
-fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
+pub fn info(ui: &mut Ui, cx: &Cx, view: &View) {
+    let View { snap, cfg, .. } = *view;
     if snap.mouse_hz > 0.0 {
         let hz = cx.lang.num(snap.mouse_hz, 0);
         chip(ui, &fill(cx.s.chip_mouse_hz, &[("hz", &hz)]), None);

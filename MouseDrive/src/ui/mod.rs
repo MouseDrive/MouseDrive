@@ -331,24 +331,10 @@ impl App {
                     .inner_margin(Margin::symmetric(22, 10)),
             )
             .show(ui, |ui| {
-                let action = status_bar::show(
-                    ui,
-                    cx,
-                    &self.snap,
-                    &self.setup.info,
-                    self.session.config(),
-                    self.loop_stalled,
-                    &self.hints,
-                );
-                if let Some(action) = action {
-                    self.run_status_action(action);
-                }
-                if self.close.second_close_armed(now_ms) {
-                    let warn = ui.visuals().warn_fg_color;
-                    ui.label(RichText::new(cx.s.close_again_hint).color(warn));
-                }
-                ui.add_space(2.0);
+                let mut action = None;
                 ui.horizontal_wrapped(|ui| {
+                    action = status_bar::lead(ui, cx, &self.status_view());
+                    ui.separator();
                     let mut env = profiles::Env {
                         session: &mut self.session,
                         shared: &self.shared,
@@ -358,9 +344,29 @@ impl App {
                     self.profiles.bar(ui, cx, &mut env);
                     #[cfg(feature = "updater")]
                     self.updater.button(ui, cx, self.session.config_mut());
+                    ui.separator();
+                    status_bar::info(ui, cx, &self.status_view());
                 });
+                let action = action.or(status_bar::details(ui, cx, &self.status_view()));
+                if let Some(action) = action {
+                    self.run_status_action(action);
+                }
+                if self.close.second_close_armed(now_ms) {
+                    let warn = ui.visuals().warn_fg_color;
+                    ui.label(RichText::new(cx.s.close_again_hint).color(warn));
+                }
                 self.notices.show(ui, cx);
             });
+    }
+
+    fn status_view(&self) -> status_bar::View<'_> {
+        status_bar::View {
+            snap: &self.snap,
+            setup: &self.setup.info,
+            cfg: self.session.config(),
+            stalled: self.loop_stalled,
+            hints: &self.hints,
+        }
     }
 
     fn run_status_action(&mut self, action: status_bar::Action) {

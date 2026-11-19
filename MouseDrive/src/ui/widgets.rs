@@ -215,21 +215,15 @@ pub fn section(ui: &mut Ui, title: &str) {
 }
 
 pub fn chip(ui: &mut Ui, text: &str, dot: Option<Color32>) -> Response {
-    Frame::NONE
-        .fill(theme::BACKGROUND)
-        .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(theme::CORNER)
-        .inner_margin(Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if let Some(c) = dot {
-                    let (r, p) = ui.allocate_painter(vec2(9.0, 9.0), Sense::hover());
-                    p.rect_filled(r.rect.shrink(2.0), 0.0, c);
-                }
-                ui.label(theme::styled(text, Text::Tag).color(theme::TEXT));
-            });
-        })
-        .response
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = CHIP_DOT_GAP;
+        if let Some(c) = dot {
+            let (r, p) = ui.allocate_painter(vec2(CHIP_DOT, CHIP_DOT), Sense::hover());
+            p.rect_filled(r.rect.shrink(2.0), 0.0, c);
+        }
+        ui.label(theme::styled(text, Text::Tag).color(theme::MUTED));
+    })
+    .response
 }
 
 pub fn pill(ui: &mut Ui, text: &str, bg: Color32) -> Response {
@@ -251,6 +245,8 @@ fn progress_info(label: &str, value: f64) -> WidgetInfo {
 }
 
 const BAR_MIN_WIDTH: f32 = 40.0;
+const CHIP_DOT: f32 = 9.0;
+const CHIP_DOT_GAP: f32 = 3.0;
 
 fn segmented_track(p: &eframe::egui::Painter, rect: Rect, start: f64, end: f64, color: Color32) {
     p.rect_filled(rect, 0.0, theme::BACKGROUND);
