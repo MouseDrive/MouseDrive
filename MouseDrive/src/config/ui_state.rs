@@ -12,6 +12,7 @@ pub struct UiState {
     pub window_size: Vec<f32>,
     pub window_pos: Vec<f32>,
     pub last_tab: String,
+    pub show_help: bool,
 }
 
 fn pair(values: &[f32]) -> Option<[f32; 2]> {

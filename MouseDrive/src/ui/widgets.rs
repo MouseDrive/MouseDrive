@@ -18,6 +18,7 @@ pub struct Cx {
     pub s: &'static Strings,
     pub lang: Lang,
     pub pal: Palette,
+    pub help: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,9 +99,21 @@ fn tooltip(cx: &Cx, p: &Param) -> String {
     format!("{}\n\n{range}", p.tip)
 }
 
+fn label_cell(ui: &mut Ui, cx: &Cx, label: &str, help: &str, tip: &str) -> Response {
+    if !cx.help {
+        return ui.label(label).on_hover_text(tip);
+    }
+    ui.vertical(|ui| {
+        let shown = ui.label(label).on_hover_text(tip);
+        ui.label(RichText::new(help).small().color(theme::MUTED));
+        shown
+    })
+    .inner
+}
+
 pub fn param_row(ui: &mut Ui, cx: &Cx, p: &Param, value: &mut f64) -> bool {
     let tip = tooltip(cx, p);
-    let label = ui.label(p.label).on_hover_text(&tip);
+    let label = label_cell(ui, cx, p.label, p.tip, &tip);
     let (fmt, lang) = (p.fmt, cx.lang);
     let slider = Slider::new(value, p.range.clone())
         .step_by(fmt.step())
@@ -136,7 +149,7 @@ pub fn check_row(
     value: &mut bool,
     default: bool,
 ) -> bool {
-    let l = ui.label(label).on_hover_text(tip);
+    let l = label_cell(ui, cx, label, tip, tip);
     let mut changed = ui
         .checkbox(value, "")
         .labelled_by(l.id)
@@ -164,7 +177,7 @@ pub fn combo_row(
     default: i32,
 ) -> bool {
     let name_of = |v: i32| usize::try_from(v).ok().and_then(|i| names.get(i)).copied();
-    let l = ui.label(label).on_hover_text(tip);
+    let l = label_cell(ui, cx, label, tip, tip);
     let before = *value;
     ComboBox::from_id_salt(label)
         .selected_text(name_of(*value).unwrap_or("?"))

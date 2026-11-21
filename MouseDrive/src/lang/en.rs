@@ -666,4 +666,6 @@ Arch: sudo pacman -S {arch}",
     row_fail: "Failed",
     row_not_run: "Not checked yet",
     step_done: "Done",
+    help_inline: "Show the explanation under each setting",
+    tip_help_inline: "Keeps the help text visible without hovering, for keyboard and touch use.",
 };

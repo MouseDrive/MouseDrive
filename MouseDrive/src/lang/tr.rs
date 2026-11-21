@@ -659,4 +659,6 @@ Arch: sudo pacman -S {arch}",
     row_fail: "Başarısız",
     row_not_run: "Henüz kontrol edilmedi",
     step_done: "Tamamlandı",
+    help_inline: "Açıklamaları ayarların altında göster",
+    tip_help_inline: "Yardım metni, fareyle üzerine gelmeden de görünür kalır; klavye ve dokunmatik kullanım içindir.",
 };

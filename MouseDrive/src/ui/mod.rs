@@ -233,6 +233,7 @@ impl App {
             s: strings(lang),
             lang,
             pal: Palette::new(cfg.colorblind_palette),
+            help: self.ui_state.show_help,
         }
     }
 
@@ -537,6 +538,10 @@ impl App {
                         };
                         theme::heading(ui, title);
                         theme::hint(ui, description);
+                        if !matches!(self.tab, Tab::Overview | Tab::Monitor) {
+                            ui.checkbox(&mut self.ui_state.show_help, cx.s.help_inline)
+                                .on_hover_text(cx.s.tip_help_inline);
+                        }
                         ui.add_space(12.0);
                         ui.push_id(format!("page_{:?}", self.tab), |ui| {
                             self.tab_content(ui, cx, now_ms)

@@ -638,6 +638,8 @@ pub struct Strings {
     pub row_fail: &'static str,
     pub row_not_run: &'static str,
     pub step_done: &'static str,
+    pub help_inline: &'static str,
+    pub tip_help_inline: &'static str,
 }
 
 impl Strings {
