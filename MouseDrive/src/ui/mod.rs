@@ -6,6 +6,7 @@ mod calibration;
 mod closing;
 mod dashboard;
 mod diag;
+mod dialog;
 mod general_tab;
 mod icons;
 mod keybind;

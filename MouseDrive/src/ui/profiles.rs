@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use eframe::egui::{Button, ComboBox, Context, Id, Key, Modal, RichText, TextEdit, Ui};
+use eframe::egui::{Button, ComboBox, Context, Id, Modal, RichText, TextEdit, Ui};
 use mousedrive::config::Tuning;
 use mousedrive::control::{AbSide, Command, Shared, Snapshot};
 use mousedrive::disk::{DiskWriter, JobState, Pending};
@@ -16,6 +16,7 @@ use mousedrive::profiles::{
 };
 use mousedrive::session::Session;
 
+use super::dialog::{self, Buttons, Choice, Focus};
 use super::icons::{self, Icon};
 use super::notices::{Level, Notice, Notices};
 use super::startup::{backup_result_notice_for, profile_corrected_notice};
@@ -41,13 +42,6 @@ enum Dialog {
     Name(NameAction),
     Switch(String),
     Delete,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Choice {
-    Primary,
-    Secondary,
-    Cancel,
 }
 
 pub struct Env<'a> {
@@ -432,16 +426,15 @@ impl ProfilesUi {
             if std::mem::take(&mut self.focus_input) {
                 edit.request_focus();
             }
-            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if let Some(e) = error.as_ref().filter(|_| !self.input.is_empty()) {
                 ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
             }
-            choice = two_buttons(ui, (s.btn_ok, error.is_none()), None, s.btn_cancel);
-            if enter && error.is_none() {
-                choice = Some(Choice::Primary);
-            }
+            let buttons = Buttons::confirm(s.btn_ok, s.btn_cancel)
+                .enabled(error.is_none())
+                .focus(Focus::Keep);
+            choice = dialog::buttons(ui, &buttons);
         });
-        match close_choice(choice, response.should_close()) {
+        match dialog::resolve(choice, response.should_close()) {
             None => false,
             Some(Choice::Primary) => {
                 let name = self.input.clone();
@@ -497,9 +490,10 @@ impl ProfilesUi {
             ui.set_width(DIALOG_WIDTH);
             ui.label(fill(s.switch_unsaved, &[("name", &active)]));
             ui.add_space(6.0);
-            choice = two_buttons(ui, (s.btn_save, true), Some(s.btn_dont_save), s.btn_cancel);
+            let buttons = Buttons::confirm(s.btn_save, s.btn_cancel).secondary(s.btn_dont_save);
+            choice = dialog::buttons(ui, &buttons);
         });
-        match close_choice(choice, response.should_close()) {
+        match dialog::resolve(choice, response.should_close()) {
             None => false,
             Some(Choice::Primary) => {
                 if self.save_active_now(s, env.session, env.notices) {
@@ -523,9 +517,9 @@ impl ProfilesUi {
             ui.set_width(DIALOG_WIDTH);
             ui.label(fill(s.delete_confirm, &[("name", &active)]));
             ui.add_space(6.0);
-            choice = two_buttons(ui, (s.btn_delete, true), None, s.btn_cancel);
+            choice = dialog::buttons(ui, &Buttons::destructive(s.btn_delete, s.btn_cancel));
         });
-        let choice = close_choice(choice, response.should_close());
+        let choice = dialog::resolve(choice, response.should_close());
         if choice == Some(Choice::Primary) {
             self.delete_active(&active, s, env);
         }
@@ -557,33 +551,6 @@ impl ProfilesUi {
 
 pub fn open_in_file_manager(dir: &Path) -> io::Result<u32> {
     platform::spawn_reaped(platform::child_command(FILE_MANAGER).arg(dir))
-}
-
-fn two_buttons(
-    ui: &mut Ui,
-    (primary, enabled): (&str, bool),
-    secondary: Option<&str>,
-    cancel: &str,
-) -> Option<Choice> {
-    let mut choice = None;
-    ui.horizontal(|ui| {
-        if ui.add_enabled(enabled, Button::new(primary)).clicked() {
-            choice = Some(Choice::Primary);
-        }
-        if let Some(label) = secondary
-            && ui.button(label).clicked()
-        {
-            choice = Some(Choice::Secondary);
-        }
-        if ui.button(cancel).clicked() {
-            choice = Some(Choice::Cancel);
-        }
-    });
-    choice
-}
-
-fn close_choice(choice: Option<Choice>, should_close: bool) -> Option<Choice> {
-    choice.or(should_close.then_some(Choice::Cancel))
 }
 
 fn history_buttons(ui: &mut Ui, cx: &Cx, session: &mut Session) {

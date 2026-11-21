@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 
 use eframe::egui::{Context, Id, Modal, ViewportCommand};
 
+use super::dialog::{self, Buttons, Choice};
 use super::theme;
 use super::widgets::Cx;
 use super::{App, window_hidden};
@@ -164,16 +165,11 @@ impl App {
             ui.label(theme::bold(title));
             ui.label(fill(body, &[("name", &name)]));
             ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(save).clicked() {
-                    choice = Some(CloseChoice::SaveAndQuit);
-                }
-                if ui.button(discard).clicked() {
-                    choice = Some(CloseChoice::Quit);
-                }
-                if ui.button(cancel).clicked() {
-                    choice = Some(CloseChoice::Cancel);
-                }
+            let buttons = Buttons::confirm(save, cancel).secondary(discard);
+            choice = dialog::buttons(ui, &buttons).map(|picked| match picked {
+                Choice::Primary => CloseChoice::SaveAndQuit,
+                Choice::Secondary => CloseChoice::Quit,
+                Choice::Cancel => CloseChoice::Cancel,
             });
         });
         match choice.or(response.should_close().then_some(CloseChoice::Cancel)) {
