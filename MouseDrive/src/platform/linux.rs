@@ -203,6 +203,10 @@ fn glibc_version() -> Option<String> {
     None
 }
 
+pub fn window_on_screen(_pos: [f32; 2], _size: [f32; 2]) -> bool {
+    false
+}
+
 pub fn environment_summary() -> String {
     describe_environment(environment())
 }

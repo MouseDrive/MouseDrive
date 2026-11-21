@@ -1,7 +1,9 @@
 use std::ffi::{OsStr, c_void};
 use std::process::Command;
 
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, HIGH_PRIORITY_CLASS,
@@ -10,12 +12,16 @@ use windows::Win32::System::Threading::{
     ProcessPowerThrottling, SetPriorityClass, SetProcessInformation, SetThreadPriority,
     THREAD_PRIORITY_HIGHEST,
 };
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::{
     MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
 };
 use windows::core::PCWSTR;
 
 use crate::priority::{PrioritySlot, ThreadPriority, log_outcome, win32_error_code};
+
+const BASE_DPI: f32 = 96.0;
+const TITLE_BAR_POINTS: f32 = 32.0;
 
 const TIMERR_NOERROR: u32 = 0;
 
@@ -105,6 +111,21 @@ pub fn setup_process() -> TimerResolution {
 pub fn ui_language_id() -> u16 {
     // SAFETY: GetUserDefaultUILanguage parametre almaz ve yalnızca bir dil kimliği döndürür.
     unsafe { GetUserDefaultUILanguage() }
+}
+
+pub fn window_on_screen(pos: [f32; 2], size: [f32; 2]) -> bool {
+    // SAFETY: GetDpiForSystem parametre almaz ve yalnızca sistem DPI değerini döndürür.
+    let scale = unsafe { GetDpiForSystem() } as f32 / BASE_DPI;
+    let px = |points: f32| (points * scale).round() as i32;
+    let title_bar = RECT {
+        left: px(pos[0]),
+        top: px(pos[1]),
+        right: px(pos[0] + size[0]),
+        bottom: px(pos[1] + TITLE_BAR_POINTS),
+    };
+    // SAFETY: title_bar çağrı boyunca yaşayan geçerli bir RECT; MonitorFromRect onu yalnızca okur.
+    let monitor = unsafe { MonitorFromRect(&title_bar, MONITOR_DEFAULTTONULL) };
+    !monitor.is_invalid()
 }
 
 pub fn environment_summary() -> String {

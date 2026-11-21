@@ -12,8 +12,10 @@ use crate::logic::filters::tau_from_legacy_alpha;
 
 mod portable;
 pub mod ranges;
+mod ui_state;
 
 pub use self::portable::{Portable, exe_dir, log_portable_mode, portable_dir, portable_mode};
+pub use self::ui_state::UiState;
 
 pub const CURRENT_CONFIG_VERSION: u32 = 3;
 
@@ -156,6 +158,7 @@ pub struct Config {
     pub mouse_device: String,
     pub steering_max_rate_pct_s: f64,
     pub onboarding_bound: bool,
+    pub ui: UiState,
 
     #[serde(flatten)]
     pub tuning: Tuning,
@@ -193,6 +196,7 @@ impl Default for Config {
             mouse_device: String::new(),
             steering_max_rate_pct_s: 0.0,
             onboarding_bound: false,
+            ui: UiState::default(),
 
             tuning: Tuning::default(),
         }
@@ -415,6 +419,10 @@ impl Config {
             steering_max_rate_pct_s,
             ranges::STEERING_MAX_RATE_PCT_S
         );
+
+        if self.ui.sanitize() {
+            out.push("ui");
+        }
 
         out.extend(self.tuning.validate());
         out

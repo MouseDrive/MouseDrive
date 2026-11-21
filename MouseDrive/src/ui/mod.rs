@@ -25,6 +25,7 @@ mod throttle_tab;
 #[cfg(feature = "updater")]
 mod update_ui;
 mod widgets;
+pub mod window_state;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -38,7 +39,7 @@ use eframe::egui::{
 };
 #[cfg(target_os = "linux")]
 use eframe::egui::{OpenUrl, OutputCommand};
-use mousedrive::config::{Config, ConfigError};
+use mousedrive::config::{Config, ConfigError, UiState};
 use mousedrive::control::{Command, KEYBOARD_BINDING, KEYBOARD_TEXT, Shared, Snapshot};
 use mousedrive::disk::{DiskWriter, JobState, Pending};
 use mousedrive::input::{self, MouseInfo};
@@ -119,6 +120,7 @@ pub struct App {
     calibration: Calibration,
     brake: BrakeTab,
     tab: Tab,
+    ui_state: UiState,
     view: Option<(i32, f64)>,
     close: CloseState,
     mice: Vec<MouseInfo>,
@@ -154,6 +156,7 @@ impl App {
         let s = strings(Lang::from_i32(config.language));
         let mut notices = Notices::default();
         startup_notices.into_iter().for_each(|n| notices.push(n));
+        let ui_state = config.ui.clone();
         let mut session = Session::new(config, shared.config_epoch(), on_disk);
         #[cfg(feature = "updater")]
         let updater = UpdaterUi::new(session.config_mut());
@@ -175,7 +178,8 @@ impl App {
             keybind: KeyBinder::default(),
             calibration: Calibration::default(),
             brake: BrakeTab::default(),
-            tab: Tab::Overview,
+            tab: window_state::tab_from_name(&ui_state.last_tab),
+            ui_state,
             view: None,
             close: CloseState::default(),
             mice: input::list_mice(),
@@ -651,6 +655,7 @@ impl App {
     }
 
     fn finish_writes(&mut self) {
+        self.keep_window_state();
         let s = self.cx().s;
         self.profiles
             .settle(s, &mut self.session, &mut self.notices);
@@ -779,6 +784,7 @@ impl eframe::App for App {
         self.render_panels(ui, &cx, now_ms);
         self.windows(&ctx, &cx, now_ms);
         self.close_dialogs(&ctx, &cx);
+        self.track_window(&ctx);
         self.push(&ctx, now_ms);
         #[cfg(target_os = "linux")]
         open_requested_urls(&ctx, URL_OPENER);

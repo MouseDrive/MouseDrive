@@ -12,13 +12,14 @@ pub use linux::{
     child_command, display_env, environment, environment_summary, keep_cpu_budget,
     missing_runtime_libs, monotonic_ns, raise_current_thread_priority, running_as_root,
     setup_process, signal_name, sleep_until_ns, tighten_timer_slack, watch_termination_signals,
+    window_on_screen,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{Wake, drain, poll, pollfd};
 #[cfg(windows)]
 pub use win::{
     TimerResolution as ProcessGuard, alert, child_command, environment_summary,
-    raise_current_thread_priority, setup_process, ui_language_id,
+    raise_current_thread_priority, setup_process, ui_language_id, window_on_screen,
 };
 
 pub const APP_ID: &str = "io.github.MouseDrive.MouseDrive";

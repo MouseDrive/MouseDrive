@@ -235,6 +235,7 @@ fn run_window(
         .with_inner_size(WINDOW_SIZE)
         .with_min_inner_size(WINDOW_MIN_SIZE)
         .with_title(TITLE);
+    let viewport = ui::window_state::restore(viewport, &startup.config.ui, WINDOW_MIN_SIZE);
     let options = eframe::NativeOptions {
         viewport: match app_icon() {
             Some(icon) => viewport.with_icon(icon),
