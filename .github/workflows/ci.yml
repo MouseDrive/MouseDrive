@@ -23,12 +23,12 @@ jobs:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
 
@@ -45,12 +45,12 @@ jobs:
     name: Test (Linux)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
 
@@ -65,18 +65,21 @@ jobs:
     name: Dependencies (cargo-deny)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
           key: cargo-deny
 
       - name: Install cargo-deny
-        run: cargo install --locked cargo-deny@0.20.2
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: cargo-deny@0.20.2
+          fallback: none
 
       - name: Advisories, licenses, bans, sources
         run: cargo deny --manifest-path MouseDrive/Cargo.toml --locked check
@@ -85,7 +88,7 @@ jobs:
     name: Packaging files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validators
         run: |
@@ -109,7 +112,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
@@ -121,18 +124,21 @@ jobs:
     name: Third-party licenses
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
           key: cargo-about
 
       - name: Install cargo-about
-        run: cargo install --locked --features cli cargo-about@0.9.3
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: cargo-about@0.9.3
+          fallback: none
 
       - name: Generate THIRD_PARTY_LICENSES.html
         run: >-
@@ -144,11 +150,33 @@ jobs:
       - name: Add the bundled font licenses
         run: bash .github/scripts/add-font-licenses.sh THIRD_PARTY_LICENSES.html MouseDrive/Cargo.toml
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: licenses
           path: THIRD_PARTY_LICENSES.html
           if-no-files-found: error
+
+  build-check:
+    name: Release build (Windows)
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: MouseDrive
+          key: release
+
+      - name: Build release
+        run: cargo build --release --locked --manifest-path MouseDrive/Cargo.toml
+
+      - name: Binary size
+        shell: bash
+        run: bash .github/scripts/report-size.sh MouseDrive/target/release/mousedrive.exe
 
   build-windows:
     name: Build (Windows)
@@ -156,19 +184,19 @@ jobs:
     needs: [lint, test, deny, packaging, version, licenses]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
 
       - name: Build release
         run: cargo build --release --locked --manifest-path MouseDrive/Cargo.toml
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: licenses
 
@@ -182,7 +210,7 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "MouseDrive-$tag-windows-x64.zip"
           Copy-Item MouseDrive/target/release/mousedrive.exe .
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           if-no-files-found: error
@@ -204,7 +232,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends binutils build-essential ca-certificates curl git pkg-config unzip zip
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain (rust-toolchain.toml)
         run: |
@@ -212,7 +240,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: MouseDrive
 
@@ -222,7 +250,7 @@ jobs:
       - name: glibc gate
         run: bash .github/scripts/check-glibc.sh MouseDrive/target/release/mousedrive "$GLIBC_MAX"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: licenses
 
@@ -246,7 +274,7 @@ jobs:
           cargo deb --no-build --locked --output ../dist/
           cargo generate-rpm --output ../dist/
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           if-no-files-found: error
@@ -265,16 +293,16 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: dist
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux
           path: dist
@@ -285,16 +313,19 @@ jobs:
           sha256sum MouseDrive-*-windows-x64.zip mousedrive.exe MouseDrive-*-linux-x64.zip *.deb *.rpm > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Binary sizes
+        run: bash .github/scripts/report-size.sh dist/MouseDrive-*-windows-x64.zip dist/mousedrive.exe dist/MouseDrive-*-linux-x64.zip dist/*.deb dist/*.rpm
+
       - name: AUR PKGBUILD
         run: bash .github/scripts/render-pkgbuild.sh "$GITHUB_REF_NAME" dist/SHA256SUMS.txt aur
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aur
           path: aur/
           if-no-files-found: error
 
-      - uses: actions/attest-build-provenance@v4
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/MouseDrive-*-windows-x64.zip
@@ -305,7 +336,7 @@ jobs:
             dist/SHA256SUMS.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: |
             dist/MouseDrive-*-windows-x64.zip
