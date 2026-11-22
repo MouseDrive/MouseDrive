@@ -17,6 +17,7 @@ const TURN_STEPS: usize = 16;
 const HEAD_LENGTH: f32 = 0.26;
 const HEAD_SPREAD_DEG: f32 = 38.0;
 const SLOT: &str = "icon_slot";
+const ICON_BUTTON_SCALE: f32 = 1.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -148,8 +149,12 @@ pub fn show(ui: &mut Ui, icon: Icon, color: Color32, label: &str) -> Response {
     response
 }
 
+fn sized_slot(side: f32) -> Atom<'static> {
+    Atom::custom(IdSalt::new(SLOT), Vec2::splat(side))
+}
+
 pub fn slot(ui: &Ui) -> Atom<'static> {
-    Atom::custom(IdSalt::new(SLOT), Vec2::splat(side(ui, &TextStyle::Button)))
+    sized_slot(side(ui, &TextStyle::Button))
 }
 
 pub fn fill_slot(ui: &Ui, shown: &WidgetAtomResponse, icon: Icon, color: Color32) {
@@ -161,8 +166,13 @@ pub fn fill_slot(ui: &Ui, shown: &WidgetAtomResponse, icon: Icon, color: Color32
 
 pub fn button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, small: bool) -> Response {
     ui.add_enabled_ui(enabled, |ui| {
-        let button = Button::new(slot(ui));
-        let shown = if small { button.small() } else { button }.atom_ui(ui);
+        let side = side(ui, &TextStyle::Button);
+        let shown = if small {
+            Button::new(sized_slot(side)).small()
+        } else {
+            Button::new(sized_slot(side * ICON_BUTTON_SCALE))
+        }
+        .atom_ui(ui);
         let color = ui.style().interact(&shown.response).text_color();
         fill_slot(ui, &shown, icon, color);
         shown
