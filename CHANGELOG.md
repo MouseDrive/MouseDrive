@@ -5,6 +5,64 @@ All notable changes to MouseDrive are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **First-run language.** With no settings file yet, MouseDrive starts in the
+  operating system's language: Turkish on a Turkish system, English
+  otherwise. The language setting still overrides it.
+- **Window and tab memory.** MouseDrive reopens at the size, position and tab
+  it was closed with. A saved position that is no longer on a connected
+  screen is ignored. The position is restored on Windows only; Linux restores
+  the size and the tab.
+- **Help without hover.** A switch at the top of the settings pages keeps
+  each setting's explanation visible under its name, for keyboard and touch
+  use.
+- **Toasts.** Informational notices appear in the bottom-right corner and
+  close on their own; longer texts stay longer, and a notice stays while the
+  pointer is on it. Warnings and errors remain in the header until dismissed.
+- **Getting started progress.** The getting started card ticks off the setup
+  check and the in-game binding once they are done, and folds away after
+  both.
+
+### Changed
+
+- **Header.** Status, profile controls and the update button share one row.
+  The mouse rate and output device are plain muted text, so only actions
+  look like buttons.
+- **Typography and icons.** Headings and emphasis use Ubuntu Medium instead
+  of a synthetic bold, through named text styles. Status and action icons
+  are drawn by MouseDrive rather than taken from emoji fonts, which are no
+  longer bundled.
+- **Contrast.** Sliders, selections and the borders of controls reach 3:1
+  against their background. The brake trace is amber so it no longer shares
+  a colour with steering, and the curve editor draws its curve and focus
+  frame in high-contrast colours.
+- **Dialogs.** Profile and close dialogs share one button row. Deleting a
+  profile styles Delete as the destructive action and starts with the focus
+  on Cancel; elsewhere Enter picks the main action and Esc cancels.
+- **Update downloads.** The updater uses ureq 3. On Windows it connects
+  through the system TLS stack (SChannel) and the Windows certificate store,
+  so rustls and ring are no longer part of the Windows program. Linux keeps
+  rustls and trusts the system certificates together with the bundled Mozilla
+  roots, as before. Proxy handling, timeouts and error texts are unchanged.
+- **Settings ranges.** Each setting's allowed range is defined once and
+  shared by the sliders and the settings-file check.
+- **Build.** `zip` is updated to 9.6.1. CI builds the Windows release on pull
+  requests, pins every action to a commit, installs cargo-deny and
+  cargo-about as prebuilt binaries and lists the binary sizes in the job
+  summary.
+
+### Fixed
+
+- **General tab.** Section titles are no longer repeated inside their own
+  cards.
+- **Screen readers.** The curve editor is announced as a canvas instead of an
+  unknown element.
+- **Unknown language value.** A language value outside the list falls back
+  to English, matching the settings-file check.
+
 ## [0.7.1] - 2026-11-07
 
 Security and dependency update. There are no new features or settings.
@@ -546,6 +604,7 @@ The headline of this release is the **decoupled control architecture**: the
 - First public alpha.
 - See the [V0.1.0-alpha release](https://github.com/MouseDrive/MouseDrive/releases/tag/V0.1.0-alpha).
 
+[Unreleased]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.1...HEAD
 [0.7.1]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.5.0...v0.6.0
