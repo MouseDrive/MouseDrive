@@ -517,7 +517,10 @@ impl ProfilesUi {
             ui.set_width(DIALOG_WIDTH);
             ui.label(fill(s.delete_confirm, &[("name", &active)]));
             ui.add_space(6.0);
-            choice = dialog::buttons(ui, &Buttons::destructive(s.btn_delete, s.btn_cancel));
+            choice = dialog::buttons(
+                ui,
+                &Buttons::destructive(s.btn_delete_confirm, s.btn_cancel),
+            );
         });
         let choice = dialog::resolve(choice, response.should_close());
         if choice == Some(Choice::Primary) {

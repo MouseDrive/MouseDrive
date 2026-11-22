@@ -325,6 +325,7 @@ pub struct Strings {
     pub btn_duplicate: &'static str,
     pub btn_rename: &'static str,
     pub btn_delete: &'static str,
+    pub btn_delete_confirm: &'static str,
     pub btn_revert: &'static str,
     pub btn_undo: &'static str,
     pub btn_redo: &'static str,

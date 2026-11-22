@@ -316,6 +316,7 @@ const BASE: Strings = Strings {
     btn_duplicate: "Duplicate…",
     btn_rename: "Rename…",
     btn_delete: "Delete…",
+    btn_delete_confirm: "Delete",
     btn_revert: "Revert to saved",
     btn_undo: "Undo",
     btn_redo: "Redo",

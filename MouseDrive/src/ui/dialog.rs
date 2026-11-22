@@ -85,12 +85,21 @@ fn primary_button(ui: &mut Ui, buttons: &Buttons) -> Response {
     ui.add_enabled(buttons.enabled, button)
 }
 
+fn cancel_button(ui: &mut Ui, buttons: &Buttons) -> Response {
+    let button = Button::new(buttons.cancel);
+    if buttons.destructive {
+        ui.add(button.fill(theme::ELEVATED))
+    } else {
+        ui.add(button)
+    }
+}
+
 pub fn buttons(ui: &mut Ui, buttons: &Buttons) -> Option<Choice> {
     let opened = just_opened(ui);
     ui.horizontal_wrapped(|ui| {
         let primary = primary_button(ui, buttons);
         let secondary = buttons.secondary.map(|label| ui.button(label));
-        let cancel = ui.button(buttons.cancel);
+        let cancel = cancel_button(ui, buttons);
         if opened {
             match buttons.focus {
                 Focus::Primary => primary.request_focus(),

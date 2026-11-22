@@ -304,6 +304,7 @@ const BASE: Strings = Strings {
     btn_duplicate: "Kopyasını oluştur…",
     btn_rename: "Yeniden adlandır…",
     btn_delete: "Sil…",
+    btn_delete_confirm: "Sil",
     btn_revert: "Kaydedilene dön",
     btn_undo: "Geri al",
     btn_redo: "Yinele",
