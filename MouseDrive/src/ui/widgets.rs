@@ -3,8 +3,8 @@
 use std::ops::RangeInclusive;
 
 use eframe::egui::{
-    Color32, ComboBox, Frame, Grid, Margin, Rect, Response, RichText, Role, Sense, Slider, Stroke,
-    StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Align, Color32, ComboBox, Frame, Grid, Id, Layout, Margin, Rect, Response, RichText, Role,
+    Sense, Slider, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use mousedrive::config::Config;
 use mousedrive::keys::{KeyLabel, key_label};
@@ -99,21 +99,32 @@ fn tooltip(cx: &Cx, p: &Param) -> String {
     format!("{}\n\n{range}", p.tip)
 }
 
-fn label_cell(ui: &mut Ui, cx: &Cx, label: &str, help: &str, tip: &str) -> Response {
-    if !cx.help {
-        return ui.label(label).on_hover_text(tip);
+fn label_cell(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    ui.label(label).on_hover_text(tip)
+}
+
+fn end_row(ui: &mut Ui, cx: &Cx, label: &str, help: &str) {
+    ui.end_row();
+    if !cx.help || help.is_empty() || help == label {
+        return;
     }
-    ui.vertical(|ui| {
-        let shown = ui.label(label).on_hover_text(tip);
-        ui.label(RichText::new(help).small().color(theme::MUTED));
-        shown
-    })
-    .inner
+    let width = ui
+        .data(|data| data.get_temp::<f32>(Id::unique(GRID_WIDTH)))
+        .unwrap_or_else(|| ui.available_width());
+    let origin = ui.available_rect_before_wrap().min;
+    let mut text = ui.new_child(
+        UiBuilder::new()
+            .max_rect(Rect::from_min_size(origin, vec2(width, f32::INFINITY)))
+            .layout(Layout::top_down(Align::Min)),
+    );
+    text.label(RichText::new(help).color(theme::MUTED));
+    ui.allocate_space(vec2(0.0, text.min_rect().height()));
+    ui.end_row();
 }
 
 pub fn param_row(ui: &mut Ui, cx: &Cx, p: &Param, value: &mut f64) -> bool {
     let tip = tooltip(cx, p);
-    let label = label_cell(ui, cx, p.label, p.tip, &tip);
+    let label = label_cell(ui, p.label, &tip);
     let (fmt, lang) = (p.fmt, cx.lang);
     let slider = Slider::new(value, p.range.clone())
         .step_by(fmt.step())
@@ -129,7 +140,7 @@ pub fn param_row(ui: &mut Ui, cx: &Cx, p: &Param, value: &mut f64) -> bool {
         *value = p.default;
         changed = true;
     }
-    ui.end_row();
+    end_row(ui, cx, p.label, p.tip);
     changed
 }
 
@@ -149,7 +160,7 @@ pub fn check_row(
     value: &mut bool,
     default: bool,
 ) -> bool {
-    let l = label_cell(ui, cx, label, tip, tip);
+    let l = label_cell(ui, label, tip);
     let mut changed = ui
         .checkbox(value, "")
         .labelled_by(l.id)
@@ -164,7 +175,7 @@ pub fn check_row(
         *value = default;
         changed = true;
     }
-    ui.end_row();
+    end_row(ui, cx, label, tip);
     changed
 }
 
@@ -177,7 +188,7 @@ pub fn combo_row(
     default: i32,
 ) -> bool {
     let name_of = |v: i32| usize::try_from(v).ok().and_then(|i| names.get(i)).copied();
-    let l = label_cell(ui, cx, label, tip, tip);
+    let l = label_cell(ui, label, tip);
     let before = *value;
     ComboBox::from_id_salt(label)
         .selected_text(name_of(*value).unwrap_or("?"))
@@ -194,7 +205,7 @@ pub fn combo_row(
         *value = default;
         changed = true;
     }
-    ui.end_row();
+    end_row(ui, cx, label, tip);
     changed
 }
 
@@ -213,6 +224,8 @@ fn reset_cell(ui: &mut Ui, cx: &Cx, differs: bool, default_text: &str) -> bool {
 }
 
 pub fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width();
+    ui.data_mut(|data| data.insert_temp(Id::unique(GRID_WIDTH), width));
     ui.spacing_mut().slider_width = (ui.available_width() * 0.32).clamp(100.0, 200.0);
     Grid::new(id)
         .num_columns(3)
@@ -258,6 +271,7 @@ fn progress_info(label: &str, value: f64) -> WidgetInfo {
 }
 
 const BAR_MIN_WIDTH: f32 = 40.0;
+const GRID_WIDTH: &str = "grid_help_width";
 const CHIP_DOT: f32 = 9.0;
 const CHIP_DOT_GAP: f32 = 3.0;
 
