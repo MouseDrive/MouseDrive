@@ -141,14 +141,38 @@ impl SoundPlayer {
     }
 }
 
+struct SoundCache {
+    volume_pct: Option<u8>,
+    entries: HashMap<Cue, Vec<u8>>,
+}
+
+impl SoundCache {
+    fn new() -> Self {
+        Self {
+            volume_pct: None,
+            entries: HashMap::new(),
+        }
+    }
+
+    fn get_or_synthesize(&mut self, cue: Cue, volume_pct: u8) -> &[u8] {
+        let volume_pct = volume_pct.min(100);
+        if self.volume_pct != Some(volume_pct) {
+            self.entries.clear();
+            self.volume_pct = Some(volume_pct);
+        }
+        self.entries
+            .entry(cue)
+            .or_insert_with(|| synthesize(cue, volume_pct))
+    }
+}
+
 fn worker(rx: Receiver<(Cue, u8)>) {
     let Some(output) = sys::Output::open() else {
         rx.iter().for_each(drop);
         return;
     };
-    let mut cache: HashMap<(Cue, u8), Vec<u8>> = HashMap::new();
-    for key in rx {
-        let wav = cache.entry(key).or_insert_with(|| synthesize(key.0, key.1));
-        output.play(wav);
+    let mut cache = SoundCache::new();
+    for (cue, volume_pct) in rx {
+        output.play(cache.get_or_synthesize(cue, volume_pct));
     }
 }
