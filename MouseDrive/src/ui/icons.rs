@@ -153,6 +153,7 @@ fn sized_slot(side: f32) -> Atom<'static> {
     Atom::custom(IdSalt::new(SLOT), Vec2::splat(side))
 }
 
+#[cfg_attr(not(feature = "updater"), allow(dead_code))]
 pub fn slot(ui: &Ui) -> Atom<'static> {
     sized_slot(side(ui, &TextStyle::Button))
 }
