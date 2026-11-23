@@ -17,6 +17,7 @@ pub use self::relaunch::{Relaunch, forget_backup_later, relaunch};
 
 const RELEASES_API: &str = "https://api.github.com/repos/MouseDrive/MouseDrive/releases/latest";
 const MAX_ZIP_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_EXE_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_SUMS_BYTES: u64 = 64 * 1024;
 const SUMS_NAME: &str = "SHA256SUMS.txt";
 const ZIP_PREFIX: &str = "MouseDrive-";
@@ -345,7 +346,7 @@ fn extract_exe(zip_bytes: &[u8]) -> Result<Vec<u8>, UpdateError> {
     let mut archive =
         zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| archive_error(&e))?;
     for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(|e| archive_error(&e))?;
+        let file = archive.by_index(i).map_err(|e| archive_error(&e))?;
         let name = file.name().map_err(|e| archive_error(&e))?.into_owned();
         if name.contains("..") {
             continue;
@@ -353,7 +354,14 @@ fn extract_exe(zip_bytes: &[u8]) -> Result<Vec<u8>, UpdateError> {
         let base = name.rsplit(['/', '\\']).next().unwrap_or("");
         if base.eq_ignore_ascii_case(&exe_name) {
             let mut out = Vec::new();
-            file.read_to_end(&mut out).map_err(|e| archive_error(&e))?;
+            file.take(MAX_EXE_BYTES + 1)
+                .read_to_end(&mut out)
+                .map_err(|e| archive_error(&e))?;
+            if out.len() as u64 > MAX_EXE_BYTES {
+                return Err(UpdateError::Archive(format!(
+                    "{name} {MAX_EXE_BYTES} bayt sınırını aşıyor"
+                )));
+            }
             if out.is_empty() {
                 return Err(UpdateError::Archive(format!("{name} boş")));
             }
