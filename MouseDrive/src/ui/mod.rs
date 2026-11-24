@@ -265,7 +265,12 @@ impl App {
             self.device_generation = generation;
             self.mice = input::list_mice();
         }
-        self.hints = InputHints::read(&self.session.config().mouse_device);
+        let selected = &self.session.config().mouse_device;
+        self.hints = if selected.is_empty() {
+            InputHints::default()
+        } else {
+            InputHints::read(selected)
+        };
     }
 
     fn apply_view(&mut self, ctx: &Context) {
