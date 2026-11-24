@@ -85,7 +85,7 @@ pub fn keyboard_flags(text: bool, binding: bool) -> u8 {
     text | binding
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tab {
     Overview,
     Steering,
@@ -526,7 +526,7 @@ impl App {
                     ui.add_space(14.0);
                 }
                 ScrollArea::vertical()
-                    .id_salt(format!("workspace_scroll_{:?}", self.tab))
+                    .id_salt(("workspace_scroll", self.tab))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let (title, description) = match self.tab {
@@ -544,9 +544,7 @@ impl App {
                                 .on_hover_text(cx.s.tip_help_inline);
                         }
                         ui.add_space(12.0);
-                        ui.push_id(format!("page_{:?}", self.tab), |ui| {
-                            self.tab_content(ui, cx, now_ms)
-                        });
+                        ui.push_id(("page", self.tab), |ui| self.tab_content(ui, cx, now_ms));
                     });
             });
     }
