@@ -3,6 +3,7 @@
 use eframe::egui::{Align, Color32, Frame, Layout, Margin, RichText, Stroke, Ui};
 use mousedrive::config::Config;
 use mousedrive::control::Snapshot;
+use mousedrive::keys::{VK_LBUTTON, VK_RBUTTON};
 use mousedrive::logic::throttle_cut_factor;
 use mousedrive::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP};
 
@@ -131,12 +132,25 @@ fn pills(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     let idle = ui.visuals().widgets.inactive.bg_fill;
     let color = |on: bool, active: Color32| if on { active } else { idle };
     ui.horizontal_wrapped(|ui| {
+        let thr_label = if cfg.throttle_key == VK_LBUTTON {
+            cx.s.pill_lmb.to_string()
+        } else {
+            fill(
+                cx.s.pill_throttle,
+                &[("key", &key_text(cx.s, cfg.throttle_key))],
+            )
+        };
+        let brk_label = if cfg.brake_key == VK_RBUTTON {
+            cx.s.pill_rmb.to_string()
+        } else {
+            fill(cx.s.pill_brake, &[("key", &key_text(cx.s, cfg.brake_key))])
+        };
         pill(
             ui,
-            cx.s.pill_lmb,
+            &thr_label,
             color(snap.throttle_pressed, cx.pal.throttle),
         );
-        pill(ui, cx.s.pill_rmb, color(snap.brake_pressed, cx.pal.brake));
+        pill(ui, &brk_label, color(snap.brake_pressed, cx.pal.brake));
         if cfg.gear_keys_enabled {
             let buttons = snap.frame.buttons;
             let up = fill(

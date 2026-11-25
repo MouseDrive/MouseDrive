@@ -48,6 +48,8 @@ pub fn first_pressed_key() -> Option<i32> {
 
 pub fn mouse_button_number(vk: i32) -> Option<u8> {
     match vk {
+        VK_LBUTTON => Some(1),
+        VK_RBUTTON => Some(2),
         VK_MBUTTON => Some(3),
         VK_XBUTTON1 => Some(4),
         VK_XBUTTON2 => Some(5),

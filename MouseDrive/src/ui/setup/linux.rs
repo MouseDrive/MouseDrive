@@ -104,7 +104,11 @@ pub fn nixos_snippet() -> String {
 pub fn binds_keyboard_keys(cfg: &Config) -> bool {
     let keyboard = |vk: i32| vk != keys::UNBOUND && keys::mouse_button_number(vk).is_none();
     let gears = cfg.gear_keys_enabled && (keyboard(cfg.gear_up_key) || keyboard(cfg.gear_down_key));
-    keyboard(cfg.capture_toggle_key) || keyboard(cfg.ab_toggle_key) || gears
+    keyboard(cfg.capture_toggle_key)
+        || keyboard(cfg.throttle_key)
+        || keyboard(cfg.brake_key)
+        || keyboard(cfg.ab_toggle_key)
+        || gears
 }
 
 #[derive(Default)]

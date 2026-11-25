@@ -143,6 +143,8 @@ pub struct Config {
     pub gear_up_key: i32,
     pub gear_down_key: i32,
     pub ab_toggle_key: i32,
+    pub throttle_key: i32,
+    pub brake_key: i32,
 
     pub sounds_enabled: bool,
     pub sound_volume: i32,
@@ -181,6 +183,8 @@ impl Default for Config {
             gear_up_key: 0x57,
             gear_down_key: 0x53,
             ab_toggle_key: 0,
+            throttle_key: crate::keys::VK_LBUTTON,
+            brake_key: crate::keys::VK_RBUTTON,
 
             sounds_enabled: true,
             sound_volume: 60,
@@ -388,6 +392,8 @@ impl Config {
         clamp_i!(self, out, gear_up_key, ranges::GEAR_UP_KEY);
         clamp_i!(self, out, gear_down_key, ranges::GEAR_DOWN_KEY);
         clamp_i!(self, out, ab_toggle_key, ranges::AB_TOGGLE_KEY);
+        clamp_i!(self, out, throttle_key, ranges::THROTTLE_KEY);
+        clamp_i!(self, out, brake_key, ranges::BRAKE_KEY);
 
         clamp_i!(self, out, sound_volume, ranges::SOUND_VOLUME);
         clamp_f!(self, d, out, ui_zoom, UI_ZOOM_RANGE);

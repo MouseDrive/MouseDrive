@@ -2,15 +2,18 @@
 
 use eframe::egui::{Button, RichText, Ui};
 use mousedrive::config::Config;
-use mousedrive::keys::UNBOUND;
+use mousedrive::keys::{UNBOUND, VK_LBUTTON, VK_RBUTTON};
 
 use super::widgets::{Cx, key_text};
+use crate::lang::Strings;
 
 const LISTEN_TIMEOUT_S: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyField {
     Capture,
+    Throttle,
+    Brake,
     GearUp,
     GearDown,
     Ab,
@@ -20,9 +23,22 @@ impl KeyField {
     pub fn slot(self, cfg: &mut Config) -> &mut i32 {
         match self {
             KeyField::Capture => &mut cfg.capture_toggle_key,
+            KeyField::Throttle => &mut cfg.throttle_key,
+            KeyField::Brake => &mut cfg.brake_key,
             KeyField::GearUp => &mut cfg.gear_up_key,
             KeyField::GearDown => &mut cfg.gear_down_key,
             KeyField::Ab => &mut cfg.ab_toggle_key,
+        }
+    }
+
+    pub fn label(self, s: &Strings) -> &'static str {
+        match self {
+            KeyField::Capture => s.key_capture,
+            KeyField::Throttle => s.key_throttle,
+            KeyField::Brake => s.key_brake,
+            KeyField::GearUp => s.key_gear_up,
+            KeyField::GearDown => s.key_gear_down,
+            KeyField::Ab => s.key_ab,
         }
     }
 }
@@ -119,15 +135,27 @@ impl KeyBinder {
     }
 }
 
+fn presets(field: KeyField, s: &Strings, clearable: bool) -> Vec<(i32, &'static str)> {
+    let mouse: &[(i32, &'static str)] = match field {
+        KeyField::Throttle | KeyField::Brake => {
+            &[(VK_LBUTTON, s.btn_set_lmb), (VK_RBUTTON, s.btn_set_rmb)]
+        }
+        _ => &[],
+    };
+    let clear = clearable.then_some((UNBOUND, s.key_clear));
+    mouse.iter().copied().chain(clear).collect()
+}
+
 pub fn key_row(
     ui: &mut Ui,
     cx: &Cx,
     binder: &mut KeyBinder,
-    (field, label): (KeyField, &str),
-    value: &mut i32,
+    field: KeyField,
+    cfg: &mut Config,
     clearable: bool,
 ) {
-    let l = ui.label(label).on_hover_text(cx.s.tip_key);
+    let value = field.slot(cfg);
+    let l = ui.label(field.label(cx.s)).on_hover_text(cx.s.tip_key);
     let listening = binder.active() == Some(field);
     let text = if listening {
         RichText::new(cx.s.key_press).italics()
@@ -140,12 +168,12 @@ pub fn key_row(
     if button.on_hover_text(cx.s.tip_key).clicked() {
         binder.click(field, ui.input(|i| i.time));
     }
-    if clearable && *value != UNBOUND {
-        if ui.small_button(cx.s.key_clear).clicked() {
-            *value = UNBOUND;
+    ui.horizontal(|ui| {
+        for (vk, label) in presets(field, cx.s, clearable) {
+            if *value != vk && ui.small_button(label).clicked() {
+                *value = vk;
+            }
         }
-    } else {
-        ui.label("");
-    }
+    });
     ui.end_row();
 }

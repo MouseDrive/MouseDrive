@@ -40,6 +40,8 @@ pub const VJOY_DEVICE_ID: RangeInclusive<i32> = 1..=16;
 pub const GEAR_UP_KEY: RangeInclusive<i32> = 1..=255;
 pub const GEAR_DOWN_KEY: RangeInclusive<i32> = 1..=255;
 pub const AB_TOGGLE_KEY: RangeInclusive<i32> = 0..=255;
+pub const THROTTLE_KEY: RangeInclusive<i32> = 1..=255;
+pub const BRAKE_KEY: RangeInclusive<i32> = 1..=255;
 pub const SOUND_VOLUME: RangeInclusive<i32> = 0..=100;
 
 pub fn span(range: &RangeInclusive<i32>) -> RangeInclusive<f64> {

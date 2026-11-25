@@ -112,6 +112,15 @@ fn buttons_required(c: &Config) -> i32 {
     }
 }
 
+fn pedal_down(vk: i32, left: bool, right: bool, keyboard_busy: bool, io: &impl ControlIo) -> bool {
+    match vk {
+        VK_LBUTTON => left,
+        VK_RBUTTON => right,
+        UNBOUND => false,
+        other => !keyboard_busy && io.key_down(other),
+    }
+}
+
 fn validated(mut config: Config, last: &[&'static str]) -> (Config, Vec<&'static str>) {
     let corrected = config.validate();
     if !corrected.is_empty() && corrected != last {
@@ -471,10 +480,12 @@ impl Engine {
                 ..TickInput::default()
             };
         }
+        let c = &self.config;
+        let busy = self.keyboard_busy;
         TickInput {
             counts_x: counts,
-            throttle_pressed: left,
-            brake_pressed: right,
+            throttle_pressed: pedal_down(c.throttle_key, left, right, busy, io),
+            brake_pressed: pedal_down(c.brake_key, left, right, busy, io),
             dt_ms,
         }
     }

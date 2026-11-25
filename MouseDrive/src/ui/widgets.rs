@@ -7,7 +7,7 @@ use eframe::egui::{
     Sense, Slider, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use mousedrive::config::Config;
-use mousedrive::keys::{KeyLabel, key_label};
+use mousedrive::keys::{KeyLabel, VK_LBUTTON, VK_RBUTTON, key_label};
 
 use super::icons::{self, Icon};
 use super::theme::{self, Palette, Text, text_on};
@@ -361,6 +361,12 @@ pub fn steering_bar(
 }
 
 pub fn key_text(s: &Strings, vk: i32) -> String {
+    if vk == VK_LBUTTON {
+        return s.tr_lmb.to_string();
+    }
+    if vk == VK_RBUTTON {
+        return s.tr_rmb.to_string();
+    }
     match key_label(vk) {
         KeyLabel::Unbound => s.key_none.to_string(),
         KeyLabel::Mouse(n) => fill(s.mouse_button, &[("n", &n.to_string())]),

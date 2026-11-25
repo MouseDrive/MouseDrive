@@ -213,14 +213,9 @@ fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
     let (s, d) = (cx.s, Config::default());
     section(ui, s.sec_keys);
     grid(ui, "gen_keys", |ui| {
-        key_row(
-            ui,
-            cx,
-            binder,
-            (KeyField::Capture, s.key_capture),
-            &mut cfg.capture_toggle_key,
-            false,
-        );
+        key_row(ui, cx, binder, KeyField::Capture, cfg, false);
+        key_row(ui, cx, binder, KeyField::Throttle, cfg, false);
+        key_row(ui, cx, binder, KeyField::Brake, cfg, false);
         check_row(
             ui,
             cx,
@@ -229,31 +224,10 @@ fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
             d.gear_keys_enabled,
         );
         if cfg.gear_keys_enabled {
-            key_row(
-                ui,
-                cx,
-                binder,
-                (KeyField::GearUp, s.key_gear_up),
-                &mut cfg.gear_up_key,
-                false,
-            );
-            key_row(
-                ui,
-                cx,
-                binder,
-                (KeyField::GearDown, s.key_gear_down),
-                &mut cfg.gear_down_key,
-                false,
-            );
+            key_row(ui, cx, binder, KeyField::GearUp, cfg, false);
+            key_row(ui, cx, binder, KeyField::GearDown, cfg, false);
         }
-        key_row(
-            ui,
-            cx,
-            binder,
-            (KeyField::Ab, s.key_ab),
-            &mut cfg.ab_toggle_key,
-            true,
-        );
+        key_row(ui, cx, binder, KeyField::Ab, cfg, true);
     });
     if binder.timed_out() {
         ui.label(RichText::new(s.key_timed_out).color(ui.visuals().warn_fg_color));
