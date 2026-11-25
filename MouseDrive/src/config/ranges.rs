@@ -26,6 +26,7 @@ pub const BRAKE_AFTER_RELEASE_HOLD_RATIO: RangeInclusive<f64> = 0.0..=0.5;
 pub const MOUSE_DPI_SCALE: RangeInclusive<f64> = 0.5..=2.0;
 pub const STEERING_MAX_RATE_PCT_S: RangeInclusive<f64> = 0.0..=10000.0;
 pub const STEERING_MODE: RangeInclusive<i32> = 0..=4;
+pub const STEERING_RECENTER_MS: RangeInclusive<i32> = 0..=500;
 pub const THROTTLE_RAMP_MS: RangeInclusive<i32> = 10..=1000;
 pub const THROTTLE_DROP_MS: RangeInclusive<i32> = 5..=200;
 pub const BRAKE_FAST_APPLY_MS: RangeInclusive<i32> = 1..=200;
@@ -42,6 +43,7 @@ pub const GEAR_DOWN_KEY: RangeInclusive<i32> = 1..=255;
 pub const AB_TOGGLE_KEY: RangeInclusive<i32> = 0..=255;
 pub const THROTTLE_KEY: RangeInclusive<i32> = 1..=255;
 pub const BRAKE_KEY: RangeInclusive<i32> = 1..=255;
+pub const RECENTER_KEY: RangeInclusive<i32> = 0..=255;
 pub const SOUND_VOLUME: RangeInclusive<i32> = 0..=100;
 
 pub fn span(range: &RangeInclusive<i32>) -> RangeInclusive<f64> {

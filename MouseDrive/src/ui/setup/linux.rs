@@ -107,6 +107,7 @@ pub fn binds_keyboard_keys(cfg: &Config) -> bool {
     keyboard(cfg.capture_toggle_key)
         || keyboard(cfg.throttle_key)
         || keyboard(cfg.brake_key)
+        || keyboard(cfg.recenter_key)
         || keyboard(cfg.ab_toggle_key)
         || gears
 }

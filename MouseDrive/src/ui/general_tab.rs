@@ -216,6 +216,7 @@ fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
         key_row(ui, cx, binder, KeyField::Capture, cfg, false);
         key_row(ui, cx, binder, KeyField::Throttle, cfg, false);
         key_row(ui, cx, binder, KeyField::Brake, cfg, false);
+        key_row(ui, cx, binder, KeyField::Recenter, cfg, true);
         check_row(
             ui,
             cx,

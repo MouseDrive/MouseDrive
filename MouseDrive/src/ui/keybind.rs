@@ -2,7 +2,7 @@
 
 use eframe::egui::{Button, RichText, Ui};
 use mousedrive::config::Config;
-use mousedrive::keys::{UNBOUND, VK_LBUTTON, VK_RBUTTON};
+use mousedrive::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 
 use super::widgets::{Cx, key_text};
 use crate::lang::Strings;
@@ -14,6 +14,7 @@ pub enum KeyField {
     Capture,
     Throttle,
     Brake,
+    Recenter,
     GearUp,
     GearDown,
     Ab,
@@ -25,6 +26,7 @@ impl KeyField {
             KeyField::Capture => &mut cfg.capture_toggle_key,
             KeyField::Throttle => &mut cfg.throttle_key,
             KeyField::Brake => &mut cfg.brake_key,
+            KeyField::Recenter => &mut cfg.recenter_key,
             KeyField::GearUp => &mut cfg.gear_up_key,
             KeyField::GearDown => &mut cfg.gear_down_key,
             KeyField::Ab => &mut cfg.ab_toggle_key,
@@ -36,6 +38,7 @@ impl KeyField {
             KeyField::Capture => s.key_capture,
             KeyField::Throttle => s.key_throttle,
             KeyField::Brake => s.key_brake,
+            KeyField::Recenter => s.key_recenter,
             KeyField::GearUp => s.key_gear_up,
             KeyField::GearDown => s.key_gear_down,
             KeyField::Ab => s.key_ab,
@@ -140,6 +143,7 @@ fn presets(field: KeyField, s: &Strings, clearable: bool) -> Vec<(i32, &'static 
         KeyField::Throttle | KeyField::Brake => {
             &[(VK_LBUTTON, s.btn_set_lmb), (VK_RBUTTON, s.btn_set_rmb)]
         }
+        KeyField::Recenter => &[(VK_MBUTTON, s.btn_set_mmb)],
         _ => &[],
     };
     let clear = clearable.then_some((UNBOUND, s.key_clear));

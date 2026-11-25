@@ -53,6 +53,7 @@ pub struct Tuning {
     pub steering_deadzone: f64,
     pub steering_saturation: f64,
     pub steering_spring_strength: f64,
+    pub steering_recenter_ms: i32,
 
     pub throttle_cut_enabled: bool,
     pub throttle_curve_exp: f64,
@@ -95,6 +96,7 @@ impl Default for Tuning {
             steering_deadzone: 0.0,
             steering_saturation: 1.0,
             steering_spring_strength: 0.15,
+            steering_recenter_ms: 0,
 
             throttle_cut_enabled: true,
             throttle_curve_exp: 2.0,
@@ -145,6 +147,7 @@ pub struct Config {
     pub ab_toggle_key: i32,
     pub throttle_key: i32,
     pub brake_key: i32,
+    pub recenter_key: i32,
 
     pub sounds_enabled: bool,
     pub sound_volume: i32,
@@ -185,6 +188,7 @@ impl Default for Config {
             ab_toggle_key: 0,
             throttle_key: crate::keys::VK_LBUTTON,
             brake_key: crate::keys::VK_RBUTTON,
+            recenter_key: crate::keys::VK_MBUTTON,
 
             sounds_enabled: true,
             sound_volume: 60,
@@ -288,6 +292,12 @@ impl Tuning {
             out,
             steering_spring_strength,
             ranges::STEERING_SPRING_STRENGTH
+        );
+        clamp_i!(
+            self,
+            out,
+            steering_recenter_ms,
+            ranges::STEERING_RECENTER_MS
         );
 
         clamp_f!(self, d, out, throttle_curve_exp, ranges::THROTTLE_CURVE_EXP);
@@ -394,6 +404,7 @@ impl Config {
         clamp_i!(self, out, ab_toggle_key, ranges::AB_TOGGLE_KEY);
         clamp_i!(self, out, throttle_key, ranges::THROTTLE_KEY);
         clamp_i!(self, out, brake_key, ranges::BRAKE_KEY);
+        clamp_i!(self, out, recenter_key, ranges::RECENTER_KEY);
 
         clamp_i!(self, out, sound_volume, ranges::SOUND_VOLUME);
         clamp_f!(self, d, out, ui_zoom, UI_ZOOM_RANGE);

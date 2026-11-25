@@ -134,6 +134,7 @@ const SPRING_STRENGTH_MAX: f64 = 1.0;
 struct ModeBlend {
     from: f64,
     elapsed_ms: f64,
+    duration_ms: f64,
 }
 
 fn all_finite(values: &[f64]) -> bool {
@@ -251,13 +252,31 @@ impl MouseDriveState {
         self.mode_blend = None;
     }
 
+    pub fn recenter(&mut self, duration_ms: i32) {
+        if duration_ms <= 0 || self.steering_filtered.abs() < 1e-6 {
+            self.reset_steering();
+            return;
+        }
+        let from = self.steering_filtered;
+        self.reset_steering();
+        self.steering_filtered = from;
+        self.mode_blend = Some(ModeBlend {
+            from,
+            elapsed_ms: 0.0,
+            duration_ms: f64::from(duration_ms),
+        });
+    }
+
     pub fn repair_non_finite(&mut self) -> bool {
         let steering_ok =
             all_finite(&[self.steering, self.steering_filtered, self.steering_backlog])
                 && self.adaptive.is_finite()
-                && self
-                    .mode_blend
-                    .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
+                && self.mode_blend.is_none_or(|b| {
+                    b.from.is_finite()
+                        && b.elapsed_ms.is_finite()
+                        && b.duration_ms.is_finite()
+                        && b.duration_ms > 0.0
+                });
         if !steering_ok {
             self.reset_steering();
         }
@@ -327,6 +346,7 @@ impl MouseDriveState {
         self.mode_blend = (to != SteeringMode::Filtered).then_some(ModeBlend {
             from: self.steering_filtered,
             elapsed_ms: 0.0,
+            duration_ms: MODE_BLEND_MS,
         });
     }
 
@@ -415,7 +435,7 @@ impl MouseDriveState {
             return shaped;
         };
         blend.elapsed_ms += dt_ms;
-        let k = blend.elapsed_ms / MODE_BLEND_MS;
+        let k = blend.elapsed_ms / blend.duration_ms.max(1.0);
         if k >= 1.0 {
             self.mode_blend = None;
             return shaped;

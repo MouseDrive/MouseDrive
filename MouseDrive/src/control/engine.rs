@@ -4,7 +4,7 @@ use crate::bind::{BindHelper, BindPhase, BindTarget};
 use crate::config::{Config, Tuning};
 use crate::diagnostics::{LatencyStats, LatencySummary, LoopStats, LoopSummary, RateMeter};
 use crate::input::{DeviceFilter, InputCounters, MouseButton};
-use crate::keys::{UNBOUND, VK_LBUTTON, VK_RBUTTON};
+use crate::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use crate::logic::{MouseDriveState, STEERING_RANGE, TickInput};
 use crate::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP, OutputFrame};
 use crate::priority::{Priorities, ThreadPriority};
@@ -53,6 +53,7 @@ enum Pending {
 struct KeyEdges {
     capture: bool,
     ab: bool,
+    recenter: bool,
 }
 
 pub(crate) struct Engine {
@@ -440,7 +441,7 @@ impl Engine {
     }
 
     fn recenter(&mut self, io: &impl ControlIo) {
-        self.state.reset_steering();
+        self.state.recenter(self.config.tuning.steering_recenter_ms);
         self.mark_centered(io);
     }
 
@@ -465,9 +466,8 @@ impl Engine {
         }
         let counts = motion.counts;
         self.counts_total = self.counts_total.wrapping_add(counts);
-        if io.take_middle_click() && self.session.is_active() {
-            self.recenter(io);
-        }
+        let middle_clicked = io.take_middle_click();
+        self.check_recenter(middle_clicked, io);
         self.check_stuck_buttons(dt_ms, io);
         let counters = io.input_counters();
         let new_events = counters.move_events.wrapping_sub(self.counters.move_events);
@@ -487,6 +487,24 @@ impl Engine {
             throttle_pressed: pedal_down(c.throttle_key, left, right, busy, io),
             brake_pressed: pedal_down(c.brake_key, left, right, busy, io),
             dt_ms,
+        }
+    }
+
+    fn check_recenter(&mut self, middle_clicked: bool, io: &impl ControlIo) {
+        let key = self.config.recenter_key;
+        if key == VK_MBUTTON {
+            self.keys.recenter = false;
+            if middle_clicked && self.session.is_active() {
+                self.recenter(io);
+            }
+        } else if key != UNBOUND {
+            let down = io.key_down(key);
+            if down && !self.keys.recenter && !self.keyboard_busy && self.session.is_active() {
+                self.recenter(io);
+            }
+            self.keys.recenter = down;
+        } else {
+            self.keys.recenter = false;
         }
     }
 
