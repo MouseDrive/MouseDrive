@@ -16,30 +16,34 @@ pub const UINPUT_PATH: &str = "/dev/uinput";
 pub const DEVICE_NAME: &str = "MouseDrive Virtual Wheel";
 const BUTTON_COUNT: u16 = 8;
 const FIRST_BUTTON: u16 = KeyCode::BTN_TRIGGER.0;
-const AXES: [AbsoluteAxisCode; 3] = [
-    AbsoluteAxisCode::ABS_X,
-    AbsoluteAxisCode::ABS_Y,
-    AbsoluteAxisCode::ABS_RZ,
-];
-const EVENT_COUNT: usize = AXES.len() + BUTTON_COUNT as usize;
+const MAX_AXES: usize = 5;
+const MAX_EVENTS: usize = MAX_AXES + BUTTON_COUNT as usize;
 const RANGES: AxisRanges = AxisRanges {
     steering: AxisRange::DEFAULT,
     throttle: AxisRange::DEFAULT,
     brake: AxisRange::DEFAULT,
+    clutch: AxisRange::DEFAULT,
+    handbrake: AxisRange::DEFAULT,
 };
-const AXIS_RANGES: [AxisRange; 3] = [RANGES.steering, RANGES.throttle, RANGES.brake];
 
 pub fn device_events() -> (u64, u64) {
     (0, 0)
 }
 
-pub fn probe(device_id: u32, buttons_required: i32) -> (SetupReport, Option<UinputDevice>) {
+pub fn probe(
+    device_id: u32,
+    buttons_required: i32,
+    clutch_required: bool,
+    handbrake_required: bool,
+) -> (SetupReport, Option<UinputDevice>) {
     let mut report = SetupReport {
         device_id,
         buttons_required,
+        clutch_required,
+        handbrake_required,
         ..SetupReport::default()
     };
-    match UinputDevice::create() {
+    match UinputDevice::create(clutch_required, handbrake_required) {
         Ok(device) => {
             report.dll_path = Some(PathBuf::from(UINPUT_PATH));
             report.driver_enabled = Some(true);
@@ -48,6 +52,8 @@ pub fn probe(device_id: u32, buttons_required: i32) -> (SetupReport, Option<Uinp
                 x: true,
                 y: true,
                 rz: true,
+                z: clutch_required,
+                rx: handbrake_required,
             });
             report.buttons = Some(i32::from(BUTTON_COUNT));
             report.acquired = true;
@@ -100,25 +106,67 @@ fn apply_error(report: &mut SetupReport, e: &io::Error) {
 pub struct UinputDevice {
     device: VirtualDevice,
     node: Option<PathBuf>,
+    has_clutch: bool,
+    has_handbrake: bool,
 }
 
 impl UinputDevice {
-    fn create() -> io::Result<Self> {
-        let mut device = build_device()?;
+    fn create(has_clutch: bool, has_handbrake: bool) -> io::Result<Self> {
+        let mut device = build_device(has_clutch, has_handbrake)?;
         let node = device
             .enumerate_dev_nodes_blocking()
             .ok()
             .and_then(|mut nodes| nodes.find_map(Result::ok));
-        if let Err(e) = device.emit(&frame_events(&OutputFrame::NEUTRAL)) {
+        let (events, len) = frame_events(&OutputFrame::NEUTRAL, has_clutch, has_handbrake);
+        if let Err(e) = device.emit(&events[..len]) {
             crate::log::warn(&format!(
                 "sanal direksiyonun ilk nötr değeri yazılamadı: {e}"
             ));
         }
-        Ok(Self { device, node })
+        Ok(Self {
+            device,
+            node,
+            has_clutch,
+            has_handbrake,
+        })
     }
 }
 
-fn build_device() -> io::Result<VirtualDevice> {
+fn active_axes(
+    has_clutch: bool,
+    has_handbrake: bool,
+) -> ([(AbsoluteAxisCode, AxisRange); MAX_AXES], usize) {
+    let mut axes = [
+        (AbsoluteAxisCode::ABS_X, RANGES.steering),
+        (AbsoluteAxisCode::ABS_Y, RANGES.throttle),
+        (AbsoluteAxisCode::ABS_RZ, RANGES.brake),
+        (AbsoluteAxisCode::ABS_Z, RANGES.clutch),
+        (AbsoluteAxisCode::ABS_RX, RANGES.handbrake),
+    ];
+    let mut len = 3;
+    if has_clutch {
+        axes[len] = (AbsoluteAxisCode::ABS_Z, RANGES.clutch);
+        len += 1;
+    }
+    if has_handbrake {
+        axes[len] = (AbsoluteAxisCode::ABS_RX, RANGES.handbrake);
+        len += 1;
+    }
+    (axes, len)
+}
+
+fn axis_value(axis: AbsoluteAxisCode, frame: &OutputFrame) -> i32 {
+    match axis {
+        AbsoluteAxisCode::ABS_X => RANGES.steering.map_signed(frame.steering),
+        AbsoluteAxisCode::ABS_Y => RANGES.throttle.map_unit(frame.throttle),
+        AbsoluteAxisCode::ABS_RZ => RANGES.brake.map_unit(frame.brake),
+        AbsoluteAxisCode::ABS_Z => RANGES.clutch.map_unit(frame.clutch.unwrap_or(0.0)),
+        AbsoluteAxisCode::ABS_RX => RANGES.handbrake.map_unit(frame.handbrake.unwrap_or(0.0)),
+        _ => 0,
+    }
+}
+
+fn build_device(has_clutch: bool, has_handbrake: bool) -> io::Result<VirtualDevice> {
     let mut buttons = AttributeSet::<KeyCode>::new();
     for i in 0..BUTTON_COUNT {
         buttons.insert(KeyCode(FIRST_BUTTON + i));
@@ -127,47 +175,39 @@ fn build_device() -> io::Result<VirtualDevice> {
         .name(DEVICE_NAME)
         .input_id(InputId::new(BusType::BUS_VIRTUAL, 0, 0, 1))
         .with_keys(&buttons)?;
-    for (info, axis) in initial_abs_info().into_iter().zip(AXES) {
+    let (axes, axis_count) = active_axes(has_clutch, has_handbrake);
+    for &(axis, range) in &axes[..axis_count] {
+        let neutral = axis_value(axis, &OutputFrame::NEUTRAL);
+        let info = AbsInfo::new(neutral, range.min, range.max, 0, 0, 0);
         builder = builder.with_absolute_axis(&UinputAbsSetup::new(axis, info))?;
     }
     builder.build()
 }
 
-fn axis_values(frame: &OutputFrame) -> [i32; 3] {
-    [
-        RANGES.steering.map_signed(frame.steering),
-        RANGES.throttle.map_unit(frame.throttle),
-        RANGES.brake.map_unit(frame.brake),
-    ]
-}
-
-fn initial_abs_info() -> [AbsInfo; 3] {
-    let neutral = axis_values(&OutputFrame::NEUTRAL);
-    std::array::from_fn(|i| {
-        let range = AXIS_RANGES[i];
-        AbsInfo::new(neutral[i], range.min, range.max, 0, 0, 0)
-    })
-}
-
-fn frame_events(frame: &OutputFrame) -> [InputEvent; EVENT_COUNT] {
+fn frame_events(
+    frame: &OutputFrame,
+    has_clutch: bool,
+    has_handbrake: bool,
+) -> ([InputEvent; MAX_EVENTS], usize) {
     let abs = EventType::ABSOLUTE.0;
     let key = EventType::KEY.0;
-    let values = axis_values(frame);
-    std::array::from_fn(|i| match AXES.get(i) {
-        Some(axis) => InputEvent::new(abs, axis.0, values[i]),
-        None => {
-            let bit = i - AXES.len();
-            let down = frame.buttons >> bit & 1;
-            InputEvent::new(key, FIRST_BUTTON + bit as u16, down as i32)
-        }
-    })
+    let (axes, axis_count) = active_axes(has_clutch, has_handbrake);
+    let total = axis_count + BUTTON_COUNT as usize;
+    let mut events = [InputEvent::new(0, 0, 0); MAX_EVENTS];
+    for (dst, &(axis, _)) in events[..axis_count].iter_mut().zip(&axes[..axis_count]) {
+        *dst = InputEvent::new(abs, axis.0, axis_value(axis, frame));
+    }
+    for bit in 0..BUTTON_COUNT as usize {
+        let down = (frame.buttons >> bit) & 1;
+        events[axis_count + bit] = InputEvent::new(key, FIRST_BUTTON + bit as u16, down as i32);
+    }
+    (events, total)
 }
 
 impl OutputBackend for UinputDevice {
     fn write(&mut self, frame: &OutputFrame) -> Result<(), WriteError> {
-        self.device
-            .emit(&frame_events(frame))
-            .map_err(|_| WriteError)
+        let (events, len) = frame_events(frame, self.has_clutch, self.has_handbrake);
+        self.device.emit(&events[..len]).map_err(|_| WriteError)
     }
 
     fn describe(&self) -> String {
@@ -178,6 +218,10 @@ impl OutputBackend for UinputDevice {
     }
 
     fn survives_reconnect(&self) -> bool {
+        true
+    }
+
+    fn rebuilds_for_axes(&self) -> bool {
         true
     }
 }

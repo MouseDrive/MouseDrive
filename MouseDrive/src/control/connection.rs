@@ -23,10 +23,17 @@ pub(crate) struct ConnectionManager {
     events_seen: Option<(u64, u64)>,
     device_id: u32,
     buttons_required: i32,
+    clutch_required: bool,
+    handbrake_required: bool,
 }
 
 impl ConnectionManager {
-    pub(crate) fn new(device_id: u32, buttons_required: i32) -> Self {
+    pub(crate) fn new(
+        device_id: u32,
+        buttons_required: i32,
+        clutch_required: bool,
+        handbrake_required: bool,
+    ) -> Self {
         Self {
             backend: None,
             connection: Connection::SetupRequired,
@@ -42,6 +49,8 @@ impl ConnectionManager {
             events_seen: None,
             device_id,
             buttons_required,
+            clutch_required,
+            handbrake_required,
         }
     }
 
@@ -79,15 +88,37 @@ impl ConnectionManager {
             .then(|| (self.next_retry_ms - now_ms).max(0.0))
     }
 
-    pub(crate) fn set_target(&mut self, device_id: u32, buttons_required: i32, now_ms: f64) {
-        if device_id != self.device_id {
+    pub(crate) fn set_target(
+        &mut self,
+        device_id: u32,
+        buttons_required: i32,
+        clutch_required: bool,
+        handbrake_required: bool,
+        now_ms: f64,
+    ) {
+        let axes_changed = clutch_required != self.clutch_required
+            || handbrake_required != self.handbrake_required;
+        let rebuild_for_axes = axes_changed
+            && self
+                .backend
+                .as_ref()
+                .is_some_and(|backend| backend.rebuilds_for_axes());
+        if device_id != self.device_id || rebuild_for_axes {
             self.device_id = device_id;
-            self.reconnect_now(now_ms);
-        }
-        if buttons_required != self.buttons_required {
             self.buttons_required = buttons_required;
+            self.clutch_required = clutch_required;
+            self.handbrake_required = handbrake_required;
+            self.reconnect_now(now_ms);
+            return;
+        }
+        if buttons_required != self.buttons_required || axes_changed {
+            self.buttons_required = buttons_required;
+            self.clutch_required = clutch_required;
+            self.handbrake_required = handbrake_required;
             let report = SetupReport {
                 buttons_required,
+                clutch_required,
+                handbrake_required,
                 ..self.report.clone()
             };
             self.set_report(report);
@@ -143,7 +174,12 @@ impl ConnectionManager {
     }
 
     fn attempt(&mut self, now_ms: f64, io: &mut impl ControlIo) {
-        let (report, backend) = io.connect(self.device_id, self.buttons_required);
+        let (report, backend) = io.connect(
+            self.device_id,
+            self.buttons_required,
+            self.clutch_required,
+            self.handbrake_required,
+        );
         self.set_report(report);
         match backend {
             Some(backend) => self.on_connected(backend),

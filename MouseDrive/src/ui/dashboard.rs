@@ -3,7 +3,7 @@
 use eframe::egui::{Align, Color32, Frame, Layout, Margin, RichText, Stroke, Ui};
 use mousedrive::config::Config;
 use mousedrive::control::Snapshot;
-use mousedrive::keys::{VK_LBUTTON, VK_RBUTTON};
+use mousedrive::keys::{UNBOUND, VK_LBUTTON, VK_RBUTTON};
 use mousedrive::logic::throttle_cut_factor;
 use mousedrive::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP};
 
@@ -34,6 +34,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) -> Option<Actio
                 instrument(ui, cx, snap, cfg, i);
             }
         }
+        aux_instruments(ui, cx, snap, cfg, true);
         ui.add_space(12.0);
         pills(ui, cx, snap, cfg);
         if snap.test_counter {
@@ -50,6 +51,88 @@ pub fn compact(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     for i in 0..3 {
         ui.add_space(10.0);
         theme::card(ui, |ui| gauge(ui, cx, snap, cfg, i));
+    }
+    aux_instruments(ui, cx, snap, cfg, false);
+}
+
+struct AuxBar<'a> {
+    name: &'a str,
+    value: f64,
+    marker: Option<f64>,
+    color: Color32,
+    tip: &'a str,
+}
+
+fn aux_instruments(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, wide: bool) {
+    let items: Vec<AuxBar<'_>> = [
+        cfg.clutch_enabled().then_some(AuxBar {
+            name: cx.s.g_clutch,
+            value: snap.frame.clutch.unwrap_or(0.0),
+            marker: (cfg.clutch_bite_key != UNBOUND).then_some(cfg.tuning.clutch_bite_point),
+            color: cx.pal.clutch,
+            tip: cx.s.clutch_gauge_tip,
+        }),
+        cfg.handbrake_enabled().then_some(AuxBar {
+            name: cx.s.g_handbrake,
+            value: snap.frame.handbrake.unwrap_or(0.0),
+            marker: None,
+            color: cx.pal.handbrake,
+            tip: cx.s.handbrake_gauge_tip,
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if items.is_empty() {
+        return;
+    }
+    ui.add_space(8.0);
+    let draw_item = |ui: &mut Ui, item: &AuxBar<'_>| {
+        let content = |ui: &mut Ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(item.name)
+                        .size(13.0)
+                        .strong()
+                        .color(theme::MUTED),
+                )
+                .on_hover_text(item.tip);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(cx.lang.pct(item.value, 0))
+                            .monospace()
+                            .strong()
+                            .color(theme::TEXT),
+                    );
+                });
+            });
+            bar(ui, item.name, item.value, item.marker, item.color).on_hover_text(item.tip);
+        };
+        if wide {
+            let width = ui.available_width();
+            Frame::new()
+                .fill(theme::BACKGROUND)
+                .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                .corner_radius(2.0)
+                .inner_margin(Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width((width - 18.0).max(0.0));
+                    content(ui);
+                });
+        } else {
+            theme::card(ui, content);
+        }
+    };
+    if wide && items.len() == 2 && ui.available_width() >= 560.0 {
+        ui.columns(2, |columns| {
+            for (col, item) in columns.iter_mut().zip(&items) {
+                draw_item(col, item);
+            }
+        });
+    } else {
+        for item in &items {
+            draw_item(ui, item);
+        }
     }
 }
 
@@ -151,6 +234,20 @@ fn pills(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
             color(snap.throttle_pressed, cx.pal.throttle),
         );
         pill(ui, &brk_label, color(snap.brake_pressed, cx.pal.brake));
+        if cfg.clutch_enabled() {
+            pill(
+                ui,
+                cx.s.pill_clutch,
+                color(snap.clutch_pressed, cx.pal.clutch),
+            );
+        }
+        if cfg.handbrake_enabled() {
+            pill(
+                ui,
+                cx.s.pill_handbrake,
+                color(snap.handbrake_pressed, cx.pal.handbrake),
+            );
+        }
         if cfg.gear_keys_enabled {
             let buttons = snap.frame.buttons;
             let up = fill(

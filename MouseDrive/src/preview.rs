@@ -77,6 +77,7 @@ pub fn brake_timeline(tuning: &Tuning, press_ms: f64, steer_abs: f64) -> BrakeTi
             throttle_pressed: false,
             brake_pressed: pressed,
             dt_ms: SIM_STEP_MS,
+            ..TickInput::default()
         };
         state.tick(&config, input);
         t_ms += SIM_STEP_MS;

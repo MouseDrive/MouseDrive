@@ -16,6 +16,7 @@ use crate::setup::{AxisCaps, DeviceState, Owner, SetupReport, Versions};
 pub const HID_USAGE_X: u32 = 0x30;
 pub const HID_USAGE_Y: u32 = 0x31;
 pub const HID_USAGE_Z: u32 = 0x32;
+pub const HID_USAGE_RX: u32 = 0x33;
 pub const HID_USAGE_RZ: u32 = 0x35;
 
 const DLL_NAME: &str = "vJoyInterface.dll";
@@ -71,16 +72,19 @@ struct JoystickPositionV3 {
 const _: () = assert!(std::mem::size_of::<JoystickPositionV3>() == 124);
 const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, w_axis_x) == 16);
 const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, w_axis_y) == 20);
+const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, w_axis_z) == 24);
+const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, w_axis_x_rot) == 28);
 const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, w_axis_z_rot) == 36);
 const _: () = assert!(std::mem::offset_of!(JoystickPositionV3, l_buttons) == 76);
 
 const HATS_NEUTRAL: u32 = u32::MAX;
 
 impl JoystickPositionV3 {
-    fn base(device_id: u32, z: AxisRange) -> Self {
+    fn base(device_id: u32, ranges: &AxisRanges) -> Self {
         Self {
             b_device: u8::try_from(device_id).unwrap_or(1),
-            w_axis_z: z.center(),
+            w_axis_z: ranges.clutch.center(),
+            w_axis_x_rot: ranges.handbrake.map_unit(0.0),
             b_hats: HATS_NEUTRAL,
             b_hats_ex1: HATS_NEUTRAL,
             b_hats_ex2: HATS_NEUTRAL,
@@ -93,6 +97,14 @@ impl JoystickPositionV3 {
         self.w_axis_x = ranges.steering.map_signed(frame.steering);
         self.w_axis_y = ranges.throttle.map_unit(frame.throttle);
         self.w_axis_z_rot = ranges.brake.map_unit(frame.brake);
+        self.w_axis_z = match frame.clutch {
+            Some(v) => ranges.clutch.map_unit(v),
+            None => ranges.clutch.center(),
+        };
+        self.w_axis_x_rot = match frame.handbrake {
+            Some(v) => ranges.handbrake.map_unit(v),
+            None => ranges.handbrake.map_unit(0.0),
+        };
         self.l_buttons = frame.buttons as i32;
     }
 }
@@ -178,6 +190,8 @@ impl VJoyLib {
             x: has(HID_USAGE_X),
             y: has(HID_USAGE_Y),
             rz: has(HID_USAGE_RZ),
+            z: has(HID_USAGE_Z),
+            rx: has(HID_USAGE_RX),
         }
     }
 
@@ -328,10 +342,17 @@ fn load() -> Result<&'static LoadedLib, String> {
     Ok(LOADED.get_or_init(|| LoadedLib { lib, alternate }))
 }
 
-pub fn probe(device_id: u32, buttons_required: i32) -> (SetupReport, Option<VJoyDevice>) {
+pub fn probe(
+    device_id: u32,
+    buttons_required: i32,
+    clutch_required: bool,
+    handbrake_required: bool,
+) -> (SetupReport, Option<VJoyDevice>) {
     let mut report = SetupReport {
         device_id,
         buttons_required,
+        clutch_required,
+        handbrake_required,
         ..SetupReport::default()
     };
     let loaded = match load() {
@@ -367,7 +388,7 @@ fn probe_with(lib: &'static VJoyLib, report: &mut SetupReport) -> Option<VJoyDev
     }
     report.axes = Some(lib.axis_caps(id));
     report.buttons = Some(lib.buttons(id));
-    let device = VJoyDevice::acquire(lib, id);
+    let device = VJoyDevice::acquire(lib, id, report.clutch_required, report.handbrake_required);
     report.acquired = device.is_some();
     device
 }
@@ -377,27 +398,45 @@ pub struct VJoyDevice {
     id: u32,
     ranges: AxisRanges,
     position: JoystickPositionV3,
+    clutch_enabled: bool,
+    handbrake_enabled: bool,
 }
 
 impl VJoyDevice {
-    fn acquire(lib: &'static VJoyLib, id: u32) -> Option<Self> {
+    fn acquire(
+        lib: &'static VJoyLib,
+        id: u32,
+        clutch_enabled: bool,
+        handbrake_enabled: bool,
+    ) -> Option<Self> {
         // SAFETY: basit çağrı; sonuç BOOL.
         if unsafe { (lib.acquire)(id) } == 0 {
             return None;
         }
+        let z = lib.axis_range(id, HID_USAGE_Z);
+        let rx = lib.axis_range(id, HID_USAGE_RX);
         let ranges = AxisRanges {
             steering: lib.axis_range(id, HID_USAGE_X),
             throttle: lib.axis_range(id, HID_USAGE_Y),
             brake: lib.axis_range(id, HID_USAGE_RZ),
+            clutch: z,
+            handbrake: rx,
         };
-        let z = lib.axis_range(id, HID_USAGE_Z);
+        let position = JoystickPositionV3::base(id, &ranges);
         let mut device = Self {
             lib,
             id,
             ranges,
-            position: JoystickPositionV3::base(id, z),
+            position,
+            clutch_enabled,
+            handbrake_enabled,
         };
-        let _ = device.write(&OutputFrame::NEUTRAL);
+        let neutral = OutputFrame {
+            clutch: clutch_enabled.then_some(0.0),
+            handbrake: handbrake_enabled.then_some(0.0),
+            ..OutputFrame::NEUTRAL
+        };
+        let _ = device.write(&neutral);
         Some(device)
     }
 
@@ -408,6 +447,8 @@ impl VJoyDevice {
 
 impl OutputBackend for VJoyDevice {
     fn write(&mut self, frame: &OutputFrame) -> Result<(), WriteError> {
+        self.clutch_enabled = frame.clutch.is_some();
+        self.handbrake_enabled = frame.handbrake.is_some();
         self.position.apply(frame, &self.ranges);
         let data = (&mut self.position as *mut JoystickPositionV3).cast::<c_void>();
         // SAFETY: position, DLL'in beklediği V3 düzeninde (const assert'ler)
@@ -423,7 +464,12 @@ impl OutputBackend for VJoyDevice {
 
 impl Drop for VJoyDevice {
     fn drop(&mut self) {
-        let _ = self.write(&OutputFrame::NEUTRAL);
+        let neutral = OutputFrame {
+            clutch: self.clutch_enabled.then_some(0.0),
+            handbrake: self.handbrake_enabled.then_some(0.0),
+            ..OutputFrame::NEUTRAL
+        };
+        let _ = self.write(&neutral);
         // SAFETY: bu süreç cihazı sahiplenmişti.
         unsafe { (self.lib.relinquish)(self.id) };
     }

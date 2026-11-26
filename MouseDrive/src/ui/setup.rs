@@ -172,7 +172,10 @@ fn device_parts(r: &SetupReport, failed: bool, s: &Strings) -> Parts {
 }
 
 fn axes_parts(r: &SetupReport, failed: bool, s: &Strings) -> Parts {
-    let missing = r.axes.map(|a| a.missing()).unwrap_or_default();
+    let missing = r
+        .axes
+        .map(|a| a.missing_for(r.clutch_required, r.handbrake_required))
+        .unwrap_or_default();
     let detail = if missing.is_empty() {
         String::new()
     } else {

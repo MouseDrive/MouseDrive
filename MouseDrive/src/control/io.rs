@@ -40,6 +40,8 @@ pub(crate) trait ControlIo {
         &mut self,
         device_id: u32,
         buttons_required: i32,
+        clutch_required: bool,
+        handbrake_required: bool,
     ) -> (SetupReport, Option<Box<dyn OutputBackend>>);
 
     fn play(&mut self, cue: Cue, volume_pct: u8);
@@ -154,8 +156,15 @@ impl ControlIo for SystemIo {
         &mut self,
         device_id: u32,
         buttons_required: i32,
+        clutch_required: bool,
+        handbrake_required: bool,
     ) -> (SetupReport, Option<Box<dyn OutputBackend>>) {
-        let (report, device) = backend::probe(device_id, buttons_required);
+        let (report, device) = backend::probe(
+            device_id,
+            buttons_required,
+            clutch_required,
+            handbrake_required,
+        );
         (
             report,
             device.map(|d| Box::new(d) as Box<dyn OutputBackend>),

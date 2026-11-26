@@ -8,7 +8,6 @@ use crate::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use crate::logic::{MouseDriveState, STEERING_RANGE, TickInput};
 use crate::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP, OutputFrame};
 use crate::priority::{Priorities, ThreadPriority};
-use crate::setup::REQUIRED_BUTTONS;
 use crate::status::{
     AppStatus, Cue, CuePlanner, Health, SessionState, StatusInputs, derive_status,
 };
@@ -105,14 +104,6 @@ fn device_id(c: &Config) -> u32 {
     c.vjoy_device_id.clamp(1, 16) as u32
 }
 
-fn buttons_required(c: &Config) -> i32 {
-    if c.gear_keys_enabled {
-        REQUIRED_BUTTONS
-    } else {
-        0
-    }
-}
-
 fn pedal_down(vk: i32, left: bool, right: bool, keyboard_busy: bool, io: &impl ControlIo) -> bool {
     match vk {
         VK_LBUTTON => left,
@@ -136,7 +127,12 @@ fn validated(mut config: Config, last: &[&'static str]) -> (Config, Vec<&'static
 impl Engine {
     pub(crate) fn new(config: Config, epoch: u64, options: Options) -> Self {
         let (config, corrected_fields) = validated(config, &[]);
-        let conn = ConnectionManager::new(device_id(&config), buttons_required(&config));
+        let conn = ConnectionManager::new(
+            device_id(&config),
+            config.buttons_required(),
+            config.clutch_enabled(),
+            config.handbrake_enabled(),
+        );
         Self {
             config,
             seen_epoch: epoch,
@@ -284,8 +280,13 @@ impl Engine {
     fn apply_side_effects(&mut self, io: &mut impl ControlIo, now_ms: f64) {
         let c = &self.config;
         io.apply_input_settings(c.input_sink_enabled, &c.mouse_device);
-        self.conn
-            .set_target(device_id(c), buttons_required(c), now_ms);
+        self.conn.set_target(
+            device_id(c),
+            c.buttons_required(),
+            c.clutch_enabled(),
+            c.handbrake_enabled(),
+            now_ms,
+        );
     }
 
     fn apply_pending(&mut self, shared: &Shared, io: &mut impl ControlIo, input: &TickInput) {
@@ -486,6 +487,9 @@ impl Engine {
             counts_x: counts,
             throttle_pressed: pedal_down(c.throttle_key, left, right, busy, io),
             brake_pressed: pedal_down(c.brake_key, left, right, busy, io),
+            clutch_pressed: pedal_down(c.clutch_key, left, right, busy, io),
+            clutch_bite_pressed: pedal_down(c.clutch_bite_key, left, right, busy, io),
+            handbrake_pressed: pedal_down(c.handbrake_key, left, right, busy, io),
             dt_ms,
         }
     }
@@ -551,11 +555,19 @@ impl Engine {
         }
     }
 
+    fn neutral_frame(&self) -> OutputFrame {
+        OutputFrame {
+            clutch: self.config.clutch_enabled().then_some(0.0),
+            handbrake: self.config.handbrake_enabled().then_some(0.0),
+            ..OutputFrame::NEUTRAL
+        }
+    }
+
     fn next_frame(&mut self, input: TickInput, dt_ms: f64, io: &mut impl ControlIo) -> OutputFrame {
         self.state.tick(&self.config, input);
         self.repair_state();
         if !self.session.is_active() {
-            return OutputFrame::NEUTRAL;
+            return self.neutral_frame();
         }
         if let Some(frame) = self.bind_frame(dt_ms, io) {
             return frame;
@@ -564,10 +576,10 @@ impl Engine {
             return OutputFrame::test_pattern(self.tick_count);
         }
         if !self.capture {
-            return OutputFrame::NEUTRAL;
+            return self.neutral_frame();
         }
         let buttons = self.gear_buttons(io);
-        self.state.output_frame(&self.config.tuning, buttons)
+        self.state.output_frame(&self.config, buttons)
     }
 
     fn repair_state(&mut self) {
@@ -600,7 +612,13 @@ impl Engine {
         let was_countdown = matches!(helper.phase(), BindPhase::Countdown(_));
         helper.advance(dt_ms);
         let phase = helper.phase();
-        let frame = helper.frame();
+        let mut frame = helper.frame();
+        if self.config.clutch_enabled() && frame.clutch.is_none() {
+            frame.clutch = Some(0.0);
+        }
+        if self.config.handbrake_enabled() && frame.handbrake.is_none() {
+            frame.handbrake = Some(0.0);
+        }
         if was_countdown && matches!(phase, BindPhase::Sweep(_)) {
             self.play(io, Cue::Bind);
         }
@@ -716,6 +734,8 @@ impl Engine {
             brake_pressed: input.brake_pressed,
             brake_floor: (s.brake_floor * brake_scale) as f32,
             brake_out: frame.brake as f32,
+            clutch_out: frame.clutch.unwrap_or(0.0) as f32,
+            handbrake_out: frame.handbrake.unwrap_or(0.0) as f32,
             brake_phase: s.brake_phase(),
             capture: self.capture,
             marker,
@@ -741,6 +761,8 @@ impl Engine {
             throttle_target: s.throttle_target,
             throttle_pressed: input.throttle_pressed,
             brake_pressed: input.brake_pressed,
+            clutch_pressed: input.clutch_pressed || input.clutch_bite_pressed,
+            handbrake_pressed: input.handbrake_pressed,
             brake_floor: s.brake_floor * self.config.tuning.brake_max_output,
             brake_phase: s.brake_phase(),
             loop_summary: self.loop_summary,

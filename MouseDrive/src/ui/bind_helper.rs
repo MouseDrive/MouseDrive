@@ -8,18 +8,20 @@ use super::theme;
 use super::widgets::Cx;
 use crate::lang::{Strings, fill};
 
-fn target_index(t: BindTarget) -> usize {
+fn target_name(t: BindTarget, s: &Strings) -> &'static str {
     match t {
-        BindTarget::Steering => 0,
-        BindTarget::Throttle => 1,
-        BindTarget::Brake => 2,
-        BindTarget::GearUp => 3,
-        BindTarget::GearDown => 4,
+        BindTarget::Steering => s.bind_targets[0],
+        BindTarget::Throttle => s.bind_targets[1],
+        BindTarget::Brake => s.bind_targets[2],
+        BindTarget::Clutch => s.bind_targets[3],
+        BindTarget::Handbrake => s.bind_targets[4],
+        BindTarget::GearUp => s.bind_targets[5],
+        BindTarget::GearDown => s.bind_targets[6],
     }
 }
 
 pub fn phase_text(target: BindTarget, phase: BindPhase, s: &Strings) -> (String, Option<f32>) {
-    let name = s.bind_targets[target_index(target)];
+    let name = target_name(target, s);
     match phase {
         BindPhase::Countdown(ms) => {
             let secs = (ms / 1000.0).ceil().max(0.0);
@@ -45,7 +47,7 @@ pub fn show(ctx: &Context, cx: &Cx, open: &mut bool, snap: &Snapshot, shared: &S
             let busy = snap.binding.is_some();
             ui.horizontal_wrapped(|ui| {
                 for target in BindTarget::ALL {
-                    let button = Button::new(cx.s.bind_targets[target_index(target)]);
+                    let button = Button::new(target_name(target, cx.s));
                     if ui.add_enabled(!busy, button).clicked() {
                         shared.send(Command::StartBind(target));
                     }

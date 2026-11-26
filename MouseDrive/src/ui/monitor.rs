@@ -26,7 +26,7 @@ const COLUMNS: usize = 400;
 const LMB_Y: (f64, f64) = (-1.35, -1.15);
 const RMB_Y: (f64, f64) = (-1.65, -1.45);
 const CSV_COLUMNS: &str = "seq,t_ms,counts_x,steering_raw,steering_out,throttle_pressed,\
-throttle_target,throttle_out,brake_pressed,brake_floor,brake_out,brake_phase,capture,marker";
+throttle_target,throttle_out,brake_pressed,brake_floor,brake_out,clutch_out,handbrake_out,brake_phase,capture,marker";
 const EXPORT_PREFIX: &str = "mousedrive-monitor-";
 
 struct CsvMeta<'a> {
@@ -71,7 +71,7 @@ impl Default for Monitor {
     }
 }
 
-type Plotted = (f32, f32, f32, f32, bool, bool, bool);
+type Plotted = (f32, f32, f32, f32, f32, f32, bool, bool, bool);
 
 fn plotted(s: &Sample) -> Plotted {
     (
@@ -79,6 +79,8 @@ fn plotted(s: &Sample) -> Plotted {
         s.steering_out,
         s.throttle_out,
         s.brake_out,
+        s.clutch_out,
+        s.handbrake_out,
         s.throttle_pressed,
         s.brake_pressed,
         s.marker != Marker::None,
@@ -345,7 +347,7 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
     for s in samples {
         let _ = writeln!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{:?},{},{}",
             s.seq,
             s.t_ms,
             s.counts_x,
@@ -357,6 +359,8 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
             flag(s.brake_pressed),
             s.brake_floor,
             s.brake_out,
+            s.clutch_out,
+            s.handbrake_out,
             s.brake_phase,
             flag(s.capture),
             marker_label(s.marker)
@@ -415,7 +419,7 @@ fn button_trace<'a>(
 
 fn traces<'a>(samples: &[Sample], window: (f64, f64), cx: &Cx, weak: Color32) -> Vec<Line<'a>> {
     let s = cx.s;
-    vec![
+    let mut lines = vec![
         Line::new(s.tr_steer_raw, trace(samples, window, |x| x.steering_raw)).color(weak),
         Line::new(s.tr_steer_out, trace(samples, window, |x| x.steering_out))
             .color(cx.pal.accent)
@@ -438,7 +442,23 @@ fn traces<'a>(samples: &[Sample], window: (f64, f64), cx: &Cx, weak: Color32) ->
         )
         .color(cx.pal.brake)
         .style(LineStyle::dashed_loose()),
-    ]
+    ];
+    if samples.iter().any(|x| x.clutch_out > 0.0) {
+        lines.push(
+            Line::new(s.tr_clutch, trace(samples, window, |x| x.clutch_out))
+                .color(cx.pal.clutch)
+                .width(1.5_f32),
+        );
+    }
+    if samples.iter().any(|x| x.handbrake_out > 0.0) {
+        lines.push(
+            Line::new(s.tr_handbrake, trace(samples, window, |x| x.handbrake_out))
+                .color(cx.pal.handbrake)
+                .width(1.5_f32)
+                .style(LineStyle::dashed_loose()),
+        );
+    }
+    lines
 }
 
 fn marker_name(marker: Marker, cx: &Cx) -> Option<&'static str> {

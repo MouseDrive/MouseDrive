@@ -81,6 +81,14 @@ pub struct Tuning {
     pub throttle_fall_curve: Curve,
     pub brake_apply_curve: Curve,
     pub brake_posthold_curve: Curve,
+
+    pub clutch_ramp_ms: i32,
+    pub clutch_release_ms: i32,
+    pub clutch_bite_point: f64,
+
+    pub handbrake_ramp_ms: i32,
+    pub handbrake_release_ms: i32,
+    pub handbrake_max_output: f64,
 }
 
 impl Default for Tuning {
@@ -124,6 +132,14 @@ impl Default for Tuning {
             throttle_fall_curve: Curve::default(),
             brake_apply_curve: Curve::default(),
             brake_posthold_curve: Curve::default(),
+
+            clutch_ramp_ms: 80,
+            clutch_release_ms: 120,
+            clutch_bite_point: 0.45,
+
+            handbrake_ramp_ms: 40,
+            handbrake_release_ms: 60,
+            handbrake_max_output: 1.0,
         }
     }
 }
@@ -148,6 +164,9 @@ pub struct Config {
     pub throttle_key: i32,
     pub brake_key: i32,
     pub recenter_key: i32,
+    pub clutch_key: i32,
+    pub clutch_bite_key: i32,
+    pub handbrake_key: i32,
 
     pub sounds_enabled: bool,
     pub sound_volume: i32,
@@ -189,6 +208,9 @@ impl Default for Config {
             throttle_key: crate::keys::VK_LBUTTON,
             brake_key: crate::keys::VK_RBUTTON,
             recenter_key: crate::keys::VK_MBUTTON,
+            clutch_key: 0,
+            clutch_bite_key: 0,
+            handbrake_key: 0,
 
             sounds_enabled: true,
             sound_volume: 60,
@@ -370,6 +392,24 @@ impl Tuning {
         check_curve!(self, out, brake_apply_curve);
         check_curve!(self, out, brake_posthold_curve);
 
+        clamp_i!(self, out, clutch_ramp_ms, ranges::CLUTCH_RAMP_MS);
+        clamp_i!(self, out, clutch_release_ms, ranges::CLUTCH_RELEASE_MS);
+        clamp_f!(self, d, out, clutch_bite_point, ranges::CLUTCH_BITE_POINT);
+        clamp_i!(self, out, handbrake_ramp_ms, ranges::HANDBRAKE_RAMP_MS);
+        clamp_i!(
+            self,
+            out,
+            handbrake_release_ms,
+            ranges::HANDBRAKE_RELEASE_MS
+        );
+        clamp_f!(
+            self,
+            d,
+            out,
+            handbrake_max_output,
+            ranges::HANDBRAKE_MAX_OUTPUT
+        );
+
         out
     }
 
@@ -405,6 +445,9 @@ impl Config {
         clamp_i!(self, out, throttle_key, ranges::THROTTLE_KEY);
         clamp_i!(self, out, brake_key, ranges::BRAKE_KEY);
         clamp_i!(self, out, recenter_key, ranges::RECENTER_KEY);
+        clamp_i!(self, out, clutch_key, ranges::CLUTCH_KEY);
+        clamp_i!(self, out, clutch_bite_key, ranges::CLUTCH_BITE_KEY);
+        clamp_i!(self, out, handbrake_key, ranges::HANDBRAKE_KEY);
 
         clamp_i!(self, out, sound_volume, ranges::SOUND_VOLUME);
         clamp_f!(self, d, out, ui_zoom, UI_ZOOM_RANGE);
@@ -449,6 +492,22 @@ impl Config {
         Config {
             tuning,
             ..self.clone()
+        }
+    }
+
+    pub fn clutch_enabled(&self) -> bool {
+        self.clutch_key != crate::keys::UNBOUND || self.clutch_bite_key != crate::keys::UNBOUND
+    }
+
+    pub fn handbrake_enabled(&self) -> bool {
+        self.handbrake_key != crate::keys::UNBOUND
+    }
+
+    pub fn buttons_required(&self) -> i32 {
+        if self.gear_keys_enabled {
+            crate::setup::REQUIRED_BUTTONS
+        } else {
+            0
         }
     }
 

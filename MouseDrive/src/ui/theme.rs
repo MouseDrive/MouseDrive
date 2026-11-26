@@ -145,6 +145,8 @@ pub struct Palette {
     pub accent: Color32,
     pub throttle: Color32,
     pub brake: Color32,
+    pub clutch: Color32,
+    pub handbrake: Color32,
     pub ok: Color32,
     pub update: Color32,
 }
@@ -163,6 +165,8 @@ impl Palette {
             accent: ACCENT,
             throttle,
             brake,
+            clutch: Color32::from_rgb(0x00, 0x9E, 0x73),
+            handbrake: Color32::from_rgb(0xE6, 0x9F, 0x00),
             ok: TEXT,
             update: PRIMARY,
         }

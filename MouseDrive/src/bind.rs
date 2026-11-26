@@ -11,15 +11,19 @@ pub enum BindTarget {
     Steering,
     Throttle,
     Brake,
+    Clutch,
+    Handbrake,
     GearUp,
     GearDown,
 }
 
 impl BindTarget {
-    pub const ALL: [BindTarget; 5] = [
+    pub const ALL: [BindTarget; 7] = [
         BindTarget::Steering,
         BindTarget::Throttle,
         BindTarget::Brake,
+        BindTarget::Clutch,
+        BindTarget::Handbrake,
         BindTarget::GearUp,
         BindTarget::GearDown,
     ];
@@ -80,6 +84,14 @@ impl BindHelper {
                 ..base
             },
             BindTarget::Brake => OutputFrame { brake: tri, ..base },
+            BindTarget::Clutch => OutputFrame {
+                clutch: Some(tri),
+                ..base
+            },
+            BindTarget::Handbrake => OutputFrame {
+                handbrake: Some(tri),
+                ..base
+            },
             BindTarget::GearUp => OutputFrame {
                 buttons: if pulse { BUTTON_GEAR_UP } else { 0 },
                 ..base
