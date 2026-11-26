@@ -548,6 +548,8 @@ pub struct Strings {
     pub key_press: &'static str,
     pub key_clear: &'static str,
     pub tip_key: &'static str,
+    pub key_conflict: &'static str,
+    pub tip_key_conflict: &'static str,
     pub mouse_button: &'static str,
     pub sec_feedback: &'static str,
     pub sounds: &'static str,

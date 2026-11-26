@@ -545,6 +545,8 @@ const BASE: Strings = Strings {
     key_press: "Bir tuşa basın… (Esc ya da yeniden tıklama: iptal)",
     key_clear: "Kaldır",
     tip_key: "Tıklayın, sonra atamak istediğiniz tuşa ya da fare yan tuşuna basın.",
+    key_conflict: "Çakışma: {others}",
+    tip_key_conflict: "Bu tuş başka bir işleve de atanmış: {others}.",
     mouse_button: "Fare tuşu {n}",
     sec_feedback: "Geri bildirim",
     sounds: "Durum sesleri",

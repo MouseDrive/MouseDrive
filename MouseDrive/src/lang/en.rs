@@ -551,6 +551,8 @@ const BASE: Strings = Strings {
     key_press: "Press a key… (Esc or click again: cancel)",
     key_clear: "Clear",
     tip_key: "Click, then press the key or mouse side button you want to assign.",
+    key_conflict: "Conflict: {others}",
+    tip_key_conflict: "This key is also assigned to: {others}.",
     mouse_button: "Mouse button {n}",
     sec_feedback: "Feedback",
     sounds: "Status sounds",
