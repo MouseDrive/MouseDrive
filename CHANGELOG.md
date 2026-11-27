@@ -5,7 +5,12 @@ All notable changes to MouseDrive are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.2] - 2026-11-28
+
+Input and window additions. Throttle and brake can use any key, and a
+recenter key, clutch and handbrake axes, a cursor lock, a tray icon and
+command-line options are new. The window remembers its size, position and
+tab, and the header, icons and contrast are reworked.
 
 ### Added
 
@@ -627,7 +632,7 @@ The headline of this release is the **decoupled control architecture**: the
 - First public alpha.
 - See the [V0.1.0-alpha release](https://github.com/MouseDrive/MouseDrive/releases/tag/V0.1.0-alpha).
 
-[Unreleased]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.1...HEAD
+[0.7.2]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.5.0...v0.6.0
