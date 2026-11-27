@@ -27,6 +27,7 @@ pub struct Buttons<'a> {
     pub secondary: Option<&'a str>,
     pub cancel: &'a str,
     pub focus: Focus,
+    pub enter: bool,
 }
 
 impl<'a> Buttons<'a> {
@@ -38,6 +39,7 @@ impl<'a> Buttons<'a> {
             secondary: None,
             cancel,
             focus: Focus::Primary,
+            enter: true,
         }
     }
 
@@ -62,6 +64,13 @@ impl<'a> Buttons<'a> {
 
     pub fn focus(self, focus: Focus) -> Self {
         Self { focus, ..self }
+    }
+
+    pub fn without_enter(self) -> Self {
+        Self {
+            enter: false,
+            ..self
+        }
     }
 }
 
@@ -110,7 +119,7 @@ pub fn buttons(ui: &mut Ui, buttons: &Buttons) -> Option<Choice> {
         let focused = primary.has_focus()
             || cancel.has_focus()
             || secondary.as_ref().is_some_and(Response::has_focus);
-        let enter = !opened && !focused && ui.input(|i| i.key_pressed(Key::Enter));
+        let enter = buttons.enter && !opened && !focused && ui.input(|i| i.key_pressed(Key::Enter));
         if primary.clicked() || (enter && buttons.enabled) {
             Some(Choice::Primary)
         } else if secondary.is_some_and(|response| response.clicked()) {

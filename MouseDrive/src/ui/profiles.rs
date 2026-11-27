@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use eframe::egui::{Button, ComboBox, Context, Id, Modal, RichText, TextEdit, Ui};
+use eframe::egui::{Button, ComboBox, Context, Id, Modal, RichText, ScrollArea, TextEdit, Ui};
 use mousedrive::config::Tuning;
 use mousedrive::control::{AbSide, Command, Shared, Snapshot};
 use mousedrive::disk::{DiskWriter, JobState, Pending};
@@ -42,6 +42,7 @@ enum Dialog {
     Name(NameAction),
     Switch(String),
     Delete,
+    Import,
 }
 
 pub struct Env<'a> {
@@ -66,6 +67,7 @@ pub struct ProfilesUi {
     names: Vec<String>,
     dialog: Option<Dialog>,
     input: String,
+    import_error: Option<String>,
     focus_input: bool,
     saving: VecDeque<Saving>,
 }
@@ -87,6 +89,7 @@ impl ProfilesUi {
             names: Vec::new(),
             dialog: None,
             input: String::new(),
+            import_error: None,
             focus_input: false,
             saving: VecDeque::new(),
         };
@@ -226,6 +229,25 @@ impl ProfilesUi {
             let revert = ui.add_enabled(env.session.is_dirty(), Button::new(s.btn_revert));
             if revert.on_hover_text(s.tip_revert).clicked() {
                 env.session.revert_to_saved();
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(s.btn_copy_profile).clicked() {
+                match env.session.config().tuning.to_toml() {
+                    Ok(toml) => {
+                        ui.ctx().copy_text(toml);
+                        env.notices
+                            .push(Notice::new(Level::Info, s.notice_profile_copied));
+                    }
+                    Err(e) => env.notices.error(s.config_error(&e)),
+                }
+                ui.close();
+            }
+            if ui.button(s.btn_import_profile).clicked() {
+                self.input.clear();
+                self.import_error = None;
+                self.focus_input = true;
+                self.dialog = Some(Dialog::Import);
                 ui.close();
             }
             if ui.button(s.btn_open_folder).clicked() {
@@ -400,6 +422,7 @@ impl ProfilesUi {
             Dialog::Name(action) => self.name_dialog(ctx, cx, env, action),
             Dialog::Switch(name) => self.switch_dialog(ctx, cx, env, &name),
             Dialog::Delete => self.delete_dialog(ctx, cx, env),
+            Dialog::Import => self.import_dialog(ctx, cx, env),
         };
         if done {
             self.dialog = None;
@@ -527,6 +550,65 @@ impl ProfilesUi {
             self.delete_active(&active, s, env);
         }
         choice.is_some()
+    }
+
+    fn import_dialog(&mut self, ctx: &Context, cx: &Cx, env: &mut Env) -> bool {
+        let s = cx.s;
+        let mut choice = None;
+        let response = Modal::new(Id::unique("profile_import_dialog")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(RichText::new(s.dlg_import_title).strong());
+            super::theme::hint(ui, s.dlg_import_hint);
+            ui.add_space(4.0);
+            ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                let edit = ui.add(
+                    TextEdit::multiline(&mut self.input)
+                        .desired_rows(10)
+                        .desired_width(f32::INFINITY)
+                        .code_editor(),
+                );
+                if std::mem::take(&mut self.focus_input) {
+                    edit.request_focus();
+                }
+            });
+            if let Some(err) = &self.import_error {
+                ui.label(RichText::new(err).color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(4.0);
+            let buttons = Buttons::confirm(s.btn_apply, s.btn_cancel)
+                .enabled(!self.input.trim().is_empty())
+                .focus(Focus::Keep)
+                .without_enter();
+            choice = dialog::buttons(ui, &buttons);
+        });
+        match dialog::resolve(choice, response.should_close()) {
+            None => false,
+            Some(Choice::Primary) => {
+                let interval = f64::from(env.session.config().thread_interval_ms.max(1));
+                match Tuning::from_toml_str(&self.input, interval) {
+                    Ok(mut tuning) => {
+                        let corrected = tuning.validate();
+                        if !corrected.is_empty() {
+                            let active = env.session.config().active_profile.clone();
+                            env.notices
+                                .push(profile_corrected_notice(s, &active, &corrected));
+                        }
+                        env.session.config_mut().tuning = tuning;
+                        env.notices
+                            .push(Notice::new(Level::Info, s.notice_profile_imported));
+                        true
+                    }
+                    Err(e) => {
+                        self.import_error = Some(fill(
+                            s.err_profile_import,
+                            &[("error", &s.config_error(&e))],
+                        ));
+                        false
+                    }
+                }
+            }
+            Some(_) => true,
+        }
     }
 
     fn delete_active(&mut self, active: &str, s: &Strings, env: &mut Env) {
