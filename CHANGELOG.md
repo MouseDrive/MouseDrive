@@ -25,6 +25,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Getting started progress.** The getting started card ticks off the setup
   check and the in-game binding once they are done, and folds away after
   both.
+- **Pedal keys.** Throttle and brake can be bound to any key or mouse button.
+  The left and right mouse buttons stay the default.
+- **Recenter key.** A key, the middle mouse button by default, returns the
+  wheel to centre. The recentre time on the Steering page sets how long the
+  return takes; 0 snaps to centre.
+- **Clutch and handbrake.** Optional keys drive a clutch on the Z axis and a
+  handbrake on Rx, with their own ramp and release times. A bite-point key
+  holds the clutch at a set level for standing starts. On Linux the virtual
+  wheel gains these axes only while their keys are bound.
+- **Cursor lock.** On Windows, the cursor can be kept inside the game window
+  while capture is on, so a click does not land on another screen. The lock
+  lets go on Alt+Tab and on pause, and never applies to the desktop or the
+  taskbar.
+- **Tray.** On Windows, closing the window can hide MouseDrive next to the
+  clock instead of quitting. If the tray icon cannot be shown, the window
+  minimizes instead.
+- **Command-line options.** `--profile <name>` activates a profile at
+  startup, `--minimized` starts minimized, or in the tray when it is on, and
+  `--start-paused` starts with capture paused. Unknown options are reported.
+- **Profile sharing.** The active profile can be copied to the clipboard as
+  TOML and replaced by pasted TOML; Ctrl+Z undoes an import.
+- **Key conflicts.** A key assigned to more than one action is marked in the
+  key list with the other actions it is used for.
 
 ### Changed
 
