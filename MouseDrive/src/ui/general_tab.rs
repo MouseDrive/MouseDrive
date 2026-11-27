@@ -21,6 +21,7 @@ pub const LOOP_INTERVALS_MS: [i32; 6] = [1, 2, 4, 5, 8, 10];
 const MOUSE_COMBO_WIDTH: f32 = 220.0;
 const SHOW_VJOY_DEVICE: bool = cfg!(windows);
 const SHOW_CURSOR_LOCK: bool = cfg!(windows);
+const SHOW_TRAY: bool = cfg!(windows);
 
 pub struct Env<'a> {
     pub snap: &'a Snapshot,
@@ -360,6 +361,15 @@ fn view(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
         param_row(ui, cx, &zoom, &mut cfg.ui_zoom);
         let exit = (s.exit_on_close, s.tip_exit_on_close);
         check_row(ui, cx, exit, &mut cfg.exit_on_close, d.exit_on_close);
+        if SHOW_TRAY {
+            check_row(
+                ui,
+                cx,
+                (s.minimize_to_tray, s.tip_minimize_to_tray),
+                &mut cfg.minimize_to_tray,
+                d.minimize_to_tray,
+            );
+        }
     });
 }
 

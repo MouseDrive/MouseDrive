@@ -28,10 +28,11 @@ mod update_ui;
 mod widgets;
 pub mod window_state;
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use eframe::egui::{
@@ -49,6 +50,7 @@ use mousedrive::log;
 #[cfg(target_os = "linux")]
 use mousedrive::platform;
 use mousedrive::session::Session;
+use mousedrive::tray::{PendingTray, TrayEvent, TrayHandle, TrayLabels, TrayPoll, TrayRetry};
 
 use self::brake_tab::BrakeTab;
 use self::calibration::Calibration;
@@ -136,6 +138,13 @@ pub struct App {
     repaint: RepaintPlan,
     loop_watch: LoopWatch,
     loop_stalled: bool,
+    tray: Option<TrayHandle>,
+    tray_starting: Option<PendingTray>,
+    tray_retry: TrayRetry,
+    tray_events: Arc<Mutex<VecDeque<TrayEvent>>>,
+    tray_hidden: bool,
+    pending_tray_hide: bool,
+    last_tray_labels: Option<TrayLabels>,
 }
 
 impl App {
@@ -195,6 +204,158 @@ impl App {
             repaint: RepaintPlan::default(),
             loop_watch: LoopWatch::default(),
             loop_stalled: false,
+            tray: None,
+            tray_starting: None,
+            tray_retry: TrayRetry::default(),
+            tray_events: Arc::new(Mutex::new(VecDeque::new())),
+            tray_hidden: false,
+            pending_tray_hide: false,
+            last_tray_labels: None,
+        }
+    }
+
+    pub fn tray_enabled(&self) -> bool {
+        cfg!(windows) && self.session.config().minimize_to_tray
+    }
+
+    pub fn has_tray(&self) -> bool {
+        self.tray.is_some()
+    }
+
+    pub fn start_hidden_to_tray(&mut self, ctx: &Context) {
+        ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(true));
+        if self.tray.is_some() {
+            self.hide_to_tray(ctx);
+            return;
+        }
+        if self.tray_enabled() {
+            self.pending_tray_hide = true;
+            let cx = self.cx();
+            let now_ms = self.now_ms();
+            self.ensure_tray(ctx, &cx, now_ms);
+        }
+    }
+
+    fn tray_labels(&self, cx: &Cx) -> TrayLabels {
+        let capture = self.snap.capture;
+        TrayLabels {
+            tooltip: if capture {
+                cx.s.tray_tip_active.to_string()
+            } else {
+                cx.s.tray_tip_paused.to_string()
+            },
+            show: cx.s.tray_show.to_string(),
+            hide: cx.s.tray_hide.to_string(),
+            pause_capture: cx.s.tray_pause.to_string(),
+            resume_capture: cx.s.tray_resume.to_string(),
+            quit: cx.s.tray_quit.to_string(),
+            window_hidden: self.tray_hidden,
+            capture_active: capture,
+        }
+    }
+
+    fn ensure_tray(&mut self, ctx: &Context, cx: &Cx, now_ms: f64) {
+        if !self.tray_enabled() {
+            self.tray_starting = None;
+            self.tray_retry.reset();
+            self.pending_tray_hide = false;
+            if self.tray.take().is_some() {
+                self.last_tray_labels = None;
+                if self.tray_hidden {
+                    self.reveal_window(ctx);
+                }
+            }
+            return;
+        }
+        if let Some(pending) = &mut self.tray_starting {
+            match pending.poll() {
+                TrayPoll::Pending => return,
+                TrayPoll::Ready(handle) => {
+                    self.tray_starting = None;
+                    self.tray_retry.reset();
+                    self.tray = Some(handle);
+                    if std::mem::take(&mut self.pending_tray_hide)
+                        && ctx.input(|i| i.viewport().focused) != Some(true)
+                    {
+                        self.hide_to_tray(ctx);
+                    }
+                }
+                TrayPoll::Failed => {
+                    self.tray_starting = None;
+                    self.pending_tray_hide = false;
+                    self.last_tray_labels = None;
+                    self.tray_retry.record_failure(now_ms);
+                    log::warn("sistem tepsisi simgesi oluşturulamadı; yeniden denenecek");
+                    return;
+                }
+            }
+        }
+        let labels = self.tray_labels(cx);
+        if let Some(tray) = &self.tray {
+            if self.last_tray_labels.as_ref() != Some(&labels) {
+                tray.update(labels.clone());
+                self.last_tray_labels = Some(labels);
+            }
+            return;
+        }
+        if !self.tray_retry.can_try(now_ms) {
+            return;
+        }
+        let tray_ctx = ctx.clone();
+        let tray_shared = Arc::clone(&self.shared);
+        let tray_queue = Arc::clone(&self.tray_events);
+        let ready_ctx = ctx.clone();
+        self.tray_starting = TrayHandle::start(
+            labels.clone(),
+            move |event| {
+                if event == TrayEvent::ToggleCapture {
+                    tray_shared.send(Command::ToggleCapture);
+                    tray_ctx.request_repaint();
+                    return;
+                }
+                if event == TrayEvent::ShowWindow {
+                    tray_ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Visible(true));
+                    tray_ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
+                    tray_ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
+                }
+                let mut q = tray_queue.lock().unwrap_or_else(PoisonError::into_inner);
+                q.push_back(event);
+                tray_ctx.request_repaint();
+            },
+            move || {
+                ready_ctx.request_repaint();
+            },
+        );
+        if self.tray_starting.is_some() {
+            self.last_tray_labels = Some(labels);
+        } else {
+            self.pending_tray_hide = false;
+            self.tray_retry.record_failure(now_ms);
+            log::warn("sistem tepsisi thread'i başlatılamadı; yeniden denenecek");
+        }
+    }
+
+    fn sync_tray(&mut self, ctx: &Context, cx: &Cx, now_ms: f64) {
+        self.ensure_tray(ctx, cx, now_ms);
+        let events: Vec<TrayEvent> = self
+            .tray_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain(..)
+            .collect();
+        for event in events {
+            match event {
+                TrayEvent::ShowWindow => self.reveal_window(ctx),
+                TrayEvent::ToggleWindow => {
+                    if self.tray_hidden || window_hidden(ctx) {
+                        self.reveal_window(ctx);
+                    } else {
+                        self.hide_to_tray(ctx);
+                    }
+                }
+                TrayEvent::ToggleCapture => {}
+                TrayEvent::Quit => self.request_tray_quit(ctx, cx),
+            }
         }
     }
 
@@ -699,6 +860,7 @@ impl App {
             || self.profiles.is_saving()
             || self.config_write.is_some()
             || self.monitor.exporting()
+            || self.tray_starting.is_some()
     }
 
     fn animating(&self) -> bool {
@@ -774,6 +936,7 @@ impl eframe::App for App {
         self.pull(now_ms);
         self.apply_view(ctx);
         let cx = self.cx();
+        self.sync_tray(ctx, &cx, now_ms);
         self.collect_writes(&cx, now_ms);
         self.poll_keybind(ctx);
         self.handle_close(ctx, &cx, now_ms);
@@ -801,6 +964,8 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.tray_starting = None;
+        self.tray = None;
         self.finish_writes();
     }
 }

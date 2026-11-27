@@ -17,6 +17,7 @@ const SECOND_CLOSE_MS: f64 = 3000.0;
 enum CloseDecision {
     Quit,
     Minimize,
+    HideToTray,
     Confirm,
     Wait,
 }
@@ -28,6 +29,27 @@ fn close_decision(exit_on_close: bool, dirty: bool, waiting: bool) -> CloseDecis
         (false, true, true) => CloseDecision::Confirm,
         (false, true, false) => CloseDecision::Quit,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn close_action(
+    minimize_to_tray: bool,
+    has_tray: bool,
+    exit_on_close: bool,
+    dirty: bool,
+    waiting: bool,
+    minimized_at: Option<f64>,
+    now_ms: f64,
+) -> CloseDecision {
+    if waiting {
+        return CloseDecision::Wait;
+    }
+    if minimize_to_tray && has_tray {
+        return CloseDecision::HideToTray;
+    }
+    let effective_exit = exit_on_close && !minimize_to_tray;
+    let exit = quits_on_close(effective_exit, minimized_at, now_ms);
+    close_decision(exit, dirty, waiting)
 }
 
 fn quits_on_close(exit_on_close: bool, minimized_at: Option<f64>, now_ms: f64) -> bool {
@@ -61,8 +83,12 @@ fn restart_decision(due: bool, closing: bool, dirty: bool, focused: bool) -> Res
     }
 }
 
-fn reveal(ctx: &Context) {
-    if window_hidden(ctx) {
+fn reveal(ctx: &Context, tray_hidden: &mut bool) {
+    let was_hidden =
+        *tray_hidden || window_hidden(ctx) || ctx.input(|i| i.viewport().minimized) == Some(true);
+    *tray_hidden = false;
+    if was_hidden {
+        ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
@@ -115,6 +141,32 @@ impl CloseState {
 }
 
 impl App {
+    pub(super) fn reveal_window(&mut self, ctx: &Context) {
+        self.pending_tray_hide = false;
+        reveal(ctx, &mut self.tray_hidden);
+    }
+
+    pub(super) fn hide_to_tray(&mut self, ctx: &Context) {
+        self.pending_tray_hide = false;
+        if self.has_tray() {
+            self.tray_hidden = true;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        } else {
+            self.tray_hidden = false;
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+        }
+    }
+
+    pub(super) fn request_tray_quit(&mut self, ctx: &Context, cx: &Cx) {
+        self.settle_profile_saves(cx.s);
+        if self.session.is_dirty() && self.close.after_install.is_none() {
+            self.close.confirm = Some(CloseReason::Quit);
+            self.reveal_window(ctx);
+        } else {
+            self.quit(ctx, CloseReason::Quit);
+        }
+    }
+
     pub(super) fn handle_close(&mut self, ctx: &Context, cx: &Cx, now_ms: f64) {
         let requested = ctx.input(|i| i.viewport().close_requested());
         let waiting = self.close.after_install.is_some();
@@ -123,9 +175,21 @@ impl App {
         } else if requested && !self.close.allowed {
             self.settle_profile_saves(cx.s);
             let cfg = self.session.config();
-            let exit = quits_on_close(cfg.exit_on_close, self.close.minimized_at, now_ms);
-            match close_decision(exit, self.session.is_dirty(), waiting) {
+            match close_action(
+                cfg!(windows) && cfg.minimize_to_tray,
+                self.has_tray(),
+                cfg.exit_on_close,
+                self.session.is_dirty(),
+                waiting,
+                self.close.minimized_at,
+                now_ms,
+            ) {
                 CloseDecision::Quit => self.quit(ctx, CloseReason::Quit),
+                CloseDecision::HideToTray => {
+                    ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                    self.hide_to_tray(ctx);
+                    ctx.request_repaint();
+                }
                 CloseDecision::Minimize => {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                     ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
@@ -135,7 +199,7 @@ impl App {
                 CloseDecision::Confirm => {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                     self.close.confirm = Some(CloseReason::Quit);
-                    reveal(ctx);
+                    self.reveal_window(ctx);
                 }
                 CloseDecision::Wait => ctx.send_viewport_cmd(ViewportCommand::CancelClose),
             }
@@ -233,7 +297,7 @@ impl App {
                 after_install: Some(reason),
                 ..CloseState::default()
             };
-            reveal(ctx);
+            self.reveal_window(ctx);
             return;
         }
         self.close_now(ctx, reason);

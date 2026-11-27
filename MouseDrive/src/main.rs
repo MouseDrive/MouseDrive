@@ -272,8 +272,12 @@ fn run_window(
                 Arc::clone(&launch.exit_request),
             );
             if launch.minimized {
-                cc.egui_ctx
-                    .send_viewport_cmd(ViewportCommand::Minimized(true));
+                if app.tray_enabled() {
+                    app.start_hidden_to_tray(&cc.egui_ctx);
+                } else {
+                    cc.egui_ctx
+                        .send_viewport_cmd(ViewportCommand::Minimized(true));
+                }
             }
             if wayland {
                 app.limit_frame_rate();
