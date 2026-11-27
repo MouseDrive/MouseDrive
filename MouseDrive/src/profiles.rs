@@ -168,7 +168,7 @@ impl ProfileStore {
         Ok(names)
     }
 
-    fn find(&self, name: &str) -> Result<Option<String>, ProfileError> {
+    pub fn find(&self, name: &str) -> Result<Option<String>, ProfileError> {
         match_name(&self.list()?, name)
     }
 

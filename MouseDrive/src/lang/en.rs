@@ -601,6 +601,7 @@ const BASE: Strings = Strings {
     bind_countdown: "Switch to the game: {secs} s",
     bind_sweep: "Moving {target}…",
 
+    notice_cli_profile_missing: "Profile “{name}” requested with --profile was not found; using the active profile instead.",
     notice_corrected: "{n} values in config.toml were out of range and have been corrected: {fields}",
     notice_unreadable: "config.toml could not be read ({error}); using default settings.",
     notice_backup: "Backup of the broken file: {path}",
@@ -645,6 +646,9 @@ Usage: mousedrive [options]
 Options:
   -h, --help            Show this help and exit
   -V, --version         Show the version and exit
+      --profile <name>  Activate the given profile on startup
+      --minimized       Start with the window minimized
+      --start-paused    Start with mouse capture paused
       --x11             Linux: open the window through X11 (XWayland on Wayland)
       --wayland         Linux: open the window through Wayland
       --test-counter    Write a test pattern to the axes instead of the mouse input

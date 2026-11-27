@@ -6,6 +6,7 @@ use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, HIGH_PRIORITY_CLASS, OpenProcess,
     PROCESS_NAME_WIN32, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -85,6 +86,12 @@ pub fn raise_current_thread_priority(label: &'static str, slot: &'static Priorit
     };
     slot.set(result);
     log_outcome(label, result);
+}
+
+pub fn attach_parent_console() {
+    // SAFETY: ebeveyn konsol yoksa başarısız olur ve görmezden gelinir;
+    // yönlendirilmiş stdout/stderr tanıtıcılarına dokunmaz.
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
 }
 
 pub fn alert(title: &str, body: &str) {

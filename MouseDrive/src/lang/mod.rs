@@ -584,6 +584,7 @@ pub struct Strings {
     pub bind_countdown: &'static str,
     pub bind_sweep: &'static str,
 
+    pub notice_cli_profile_missing: &'static str,
     pub notice_corrected: &'static str,
     pub notice_unreadable: &'static str,
     pub notice_backup: &'static str,

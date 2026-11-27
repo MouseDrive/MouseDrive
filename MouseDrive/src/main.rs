@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
-use eframe::egui::{IconData, ViewportBuilder};
+use eframe::egui::{IconData, ViewportBuilder, ViewportCommand};
 use mousedrive::control::{self, Options, Shared};
 use mousedrive::disk::DiskWriter;
 use mousedrive::instance::InstanceLock;
@@ -49,6 +49,7 @@ struct Launch {
     errors: Vec<String>,
     updated_from: Option<String>,
     rolled_back: bool,
+    minimized: bool,
     previous_crash: Option<PathBuf>,
     backend: Option<Backend>,
     exit_request: Arc<ExitRequest>,
@@ -75,12 +76,19 @@ fn main() -> eframe::Result<()> {
             .map(|a| a.to_string_lossy().into_owned()),
     );
     let cli_lang = cli::os_lang();
+    let cli_strings = strings(cli_lang);
+    if args.action != Action::Run {
+        platform::attach_parent_console();
+        for arg in &args.unknown {
+            print_stderr(&cli::unknown_warning(cli_strings, arg));
+        }
+    }
     match args.action {
-        Action::Help => return print_stdout(&cli::help_text(strings(cli_lang))),
+        Action::Help => return print_stdout(&cli::help_text(cli_strings)),
         Action::Version => return print_stdout(&cli::version_line()),
         Action::ListDevices => {
             let devices = input::list_devices();
-            return print_stdout(&cli::device_list(&devices, strings(cli_lang)));
+            return print_stdout(&cli::device_list(&devices, cli_strings));
         }
         Action::Run => {}
     }
@@ -95,7 +103,7 @@ fn main() -> eframe::Result<()> {
     let exe = std::env::current_exe();
     let _timer = platform::setup_process();
 
-    let startup = Startup::load();
+    let startup = Startup::load(args.profile.as_deref());
     let cfg = &startup.config;
     let mut errors = Vec::new();
     let input_thread = input::start(
@@ -108,6 +116,7 @@ fn main() -> eframe::Result<()> {
     let (shared, commands) = Shared::new(startup.config.clone());
     let options = Options {
         test_counter: args.test_counter,
+        start_paused: args.start_paused,
     };
     let control_thread = control::spawn(Arc::clone(&shared), commands, options);
     let threads = Threads {
@@ -121,6 +130,7 @@ fn main() -> eframe::Result<()> {
         errors,
         updated_from: args.updated_from,
         rolled_back: args.rolled_back,
+        minimized: args.minimized,
         previous_crash,
         backend: args.backend,
         exit_request: Arc::clone(&exit_request),
@@ -261,6 +271,10 @@ fn run_window(
                 restart,
                 Arc::clone(&launch.exit_request),
             );
+            if launch.minimized {
+                cc.egui_ctx
+                    .send_viewport_cmd(ViewportCommand::Minimized(true));
+            }
             if wayland {
                 app.limit_frame_rate();
             }

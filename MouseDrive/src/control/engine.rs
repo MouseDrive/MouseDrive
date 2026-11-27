@@ -142,7 +142,7 @@ impl Engine {
             seen_epoch: epoch,
             options,
             state: MouseDriveState::new(),
-            capture: true,
+            capture: !options.start_paused,
             last_now_ms: None,
             tick_count: 0,
             bind: None,

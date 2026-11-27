@@ -48,6 +48,7 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     pub test_counter: bool,
+    pub start_paused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

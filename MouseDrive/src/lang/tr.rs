@@ -587,6 +587,7 @@ const BASE: Strings = Strings {
     bind_countdown: "Oyuna geçin: {secs} s",
     bind_sweep: "{target} hareket ettiriliyor…",
 
+    notice_cli_profile_missing: "--profile ile istenen “{name}” profili bulunamadı; etkin profil kullanılıyor.",
     notice_corrected: "config.toml'da {n} değer sınır dışıydı ve düzeltildi: {fields}",
     notice_unreadable: "config.toml okunamadı ({error}); varsayılan ayarlar kullanılıyor.",
     notice_backup: "Bozuk dosyanın yedeği: {path}",
@@ -631,6 +632,9 @@ Kullanım: mousedrive [seçenekler]
 Seçenekler:
   -h, --help            Bu yardımı gösterir ve çıkar
   -V, --version         Sürümü gösterir ve çıkar
+      --profile <ad>    Açılışta belirtilen profili etkinleştirir
+      --minimized       Pencereyi simge durumunda başlatır
+      --start-paused    Fare yakalamayı duraklatılmış olarak başlatır
       --x11             Linux: pencereyi X11 üzerinden açar (Wayland'de XWayland)
       --wayland         Linux: pencereyi Wayland üzerinden açar
       --test-counter    Eksenlere fare girdisi yerine test deseni yazar

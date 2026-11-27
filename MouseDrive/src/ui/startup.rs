@@ -23,7 +23,7 @@ pub struct Startup {
 }
 
 impl Startup {
-    pub fn load() -> Self {
+    pub fn load(profile_override: Option<&str>) -> Self {
         let config_path = config::config_path();
         let mut loaded = config::load_startup(config_path.as_deref());
         let file_exists = config_path.as_deref().is_some_and(Path::exists);
@@ -46,7 +46,7 @@ impl Startup {
         let config = match &store {
             Some(store) => {
                 let (config, profile_notices) =
-                    init_profiles(store, loaded.config, loaded.outdated, s);
+                    init_profiles(store, loaded.config, loaded.outdated, profile_override, s);
                 notices.extend(profile_notices);
                 config
             }
@@ -183,6 +183,7 @@ fn init_profiles(
     store: &ProfileStore,
     config: Config,
     outdated: bool,
+    profile_override: Option<&str>,
     s: &Strings,
 ) -> (Config, Vec<Notice>) {
     let migrated = if outdated {
@@ -190,7 +191,7 @@ fn init_profiles(
     } else {
         Vec::new()
     };
-    let (config, activated) = activate_profile(store, config, s);
+    let (config, activated) = activate_profile(store, config, profile_override, s);
     (config, migrated.into_iter().chain(activated).collect())
 }
 
@@ -216,34 +217,55 @@ fn migrate_profiles(store: &ProfileStore, config: &Config, s: &Strings) -> Vec<N
     changed.into_iter().chain(failed).collect()
 }
 
-fn activate_profile(store: &ProfileStore, config: Config, s: &Strings) -> (Config, Vec<Notice>) {
+fn activate_profile(
+    store: &ProfileStore,
+    config: Config,
+    profile_override: Option<&str>,
+    s: &Strings,
+) -> (Config, Vec<Notice>) {
     if let Err(e) = store.ensure_initialized(&config.tuning) {
         let text = profile_error_text(&e, s);
         return (config, vec![error_notice(s.err_profile_list, &text)]);
     }
-    let active = match store.resolve_active(&config.active_profile) {
-        Ok(Some(active)) => active,
-        Ok(None) => return (config, Vec::new()),
-        Err(e) => {
-            let text = profile_error_text(&e, s);
-            return (config, vec![error_notice(s.err_profile_load, &text)]);
+    let mut pre_notices = Vec::new();
+    let requested = profile_override.and_then(|req| match store.find(req) {
+        Ok(Some(exact)) => Some(exact),
+        Ok(None) | Err(_) => {
+            pre_notices.push(Notice::new(
+                Level::Warn,
+                fill(s.notice_cli_profile_missing, &[("name", req)]),
+            ));
+            None
+        }
+    });
+    let active = if let Some(exact) = requested {
+        exact
+    } else {
+        match store.resolve_active(&config.active_profile) {
+            Ok(Some(active)) => active,
+            Ok(None) => return (config, pre_notices),
+            Err(e) => {
+                let text = profile_error_text(&e, s);
+                pre_notices.push(error_notice(s.err_profile_load, &text));
+                return (config, pre_notices);
+            }
         }
     };
     match store.load(&active, f64::from(config.thread_interval_ms)) {
         Ok(loaded) => {
-            let notices = if loaded.corrected.is_empty() {
-                Vec::new()
-            } else {
-                vec![profile_corrected_notice(s, &active, &loaded.corrected)]
-            };
+            if !loaded.corrected.is_empty() {
+                pre_notices.push(profile_corrected_notice(s, &active, &loaded.corrected));
+            }
             let mut next = config.with_tuning(loaded.tuning);
             next.active_profile = active;
-            (next, notices)
+            (next, pre_notices)
         }
         Err(e) => {
-            let load = error_notice(s.err_profile_load, &profile_error_text(&e, s));
-            let backup = backup_notice(store, &active, s);
-            (config, std::iter::once(load).chain(backup).collect())
+            pre_notices.push(error_notice(s.err_profile_load, &profile_error_text(&e, s)));
+            if let Some(backup) = backup_notice(store, &active, s) {
+                pre_notices.push(backup);
+            }
+            (config, pre_notices)
         }
     }
 }

@@ -18,10 +18,12 @@ pub use linux::{
 pub(crate) use linux::{Wake, drain, poll, pollfd};
 #[cfg(windows)]
 pub use win::{
-    CursorLock, TimerResolution as ProcessGuard, alert, child_command, environment_summary,
-    foreground_window, foreground_window_id, raise_current_thread_priority, setup_process,
-    ui_language_id, window_exists, window_on_screen,
+    CursorLock, TimerResolution as ProcessGuard, alert, attach_parent_console, child_command,
+    environment_summary, foreground_window, foreground_window_id, raise_current_thread_priority,
+    setup_process, ui_language_id, window_exists, window_on_screen,
 };
+#[cfg(not(windows))]
+pub fn attach_parent_console() {}
 
 pub const APP_ID: &str = "io.github.MouseDrive.MouseDrive";
 

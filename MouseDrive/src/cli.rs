@@ -44,6 +44,9 @@ pub struct Args {
     pub allow_injected: bool,
     pub allow_root: bool,
     pub backend: Option<Backend>,
+    pub profile: Option<String>,
+    pub minimized: bool,
+    pub start_paused: bool,
     pub updated_from: Option<String>,
     pub rolled_back: bool,
     pub unknown: Vec<String>,
@@ -68,6 +71,23 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Args {
             "--test-counter" => parsed.test_counter = true,
             "--allow-injected" => parsed.allow_injected = true,
             "--allow-root" => parsed.allow_root = true,
+            "--minimized" => parsed.minimized = true,
+            "--start-paused" => parsed.start_paused = true,
+            "--profile" => {
+                if let Some(name) = args.next_if(|v| !v.is_empty() && !v.starts_with('-')) {
+                    parsed.profile = Some(name);
+                } else {
+                    parsed.unknown.push(arg);
+                }
+            }
+            s if s.starts_with("--profile=") => {
+                let name = &s["--profile=".len()..];
+                if !name.is_empty() {
+                    parsed.profile = Some(name.to_string());
+                } else {
+                    parsed.unknown.push(arg);
+                }
+            }
             UPDATED_FROM => {
                 if let Some(version) = args.next_if(|v| is_version(v)) {
                     parsed.updated_from = Some(version);
