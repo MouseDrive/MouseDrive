@@ -518,6 +518,8 @@ const BASE: Strings = Strings {
     input_sink: "Read mouse while the game has focus (required)",
     tip_input_sink: "When on, the mouse is read even when this window is in the background. If off, steering does not work while the game has focus.",
     input_sink_off_warn: "Off: the mouse is not read while the game has focus!",
+    cursor_lock: "Lock cursor inside game window (while driving)",
+    tip_cursor_lock: "Keeps the cursor inside the active game window while capture is on, preventing accidental clicks on other monitors. Automatically releases on Alt+Tab or pause.",
     sec_keys: "Keys",
     key_capture: "Toggle capture",
     key_throttle: "Throttle",

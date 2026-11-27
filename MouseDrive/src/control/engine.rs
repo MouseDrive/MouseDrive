@@ -22,6 +22,7 @@ const HEALTH_WINDOW_MS: f64 = 1000.0;
 const LOOP_STATS_WINDOW: usize = 1000;
 const NANOS_PER_MS: f64 = 1_000_000.0;
 const RESUME_SETTLE_MS: f64 = 1500.0;
+const CURSOR_LOCK_CHECK_MS: f64 = 50.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbSide {
@@ -74,6 +75,9 @@ pub(crate) struct Engine {
     desktop: DesktopWatch,
     session: SessionState,
     settle_left_ms: f64,
+    cursor_lock_target: crate::platform::CursorLockTarget,
+    cursor_locked: bool,
+    cursor_lock_elapsed_ms: f64,
     stuck_releases: u64,
     telemetry_dropped: u64,
     conn: ConnectionManager,
@@ -152,6 +156,9 @@ impl Engine {
             desktop: DesktopWatch::default(),
             session: SessionState::Active,
             settle_left_ms: 0.0,
+            cursor_lock_target: crate::platform::CursorLockTarget::default(),
+            cursor_locked: false,
+            cursor_lock_elapsed_ms: CURSOR_LOCK_CHECK_MS,
             stuck_releases: 0,
             telemetry_dropped: 0,
             conn,
@@ -206,6 +213,7 @@ impl Engine {
         }
         self.watch_session(io);
         self.poll_hotkeys(io, shared);
+        self.update_cursor_lock(dt_ms, io);
         self.conn.poll(now_ms, io);
         self.publish_setup(shared);
         let input = self.read_input(dt_ms, io);
@@ -372,6 +380,9 @@ impl Engine {
             return;
         }
         self.restart_input(io);
+        if !session.is_active() {
+            self.reset_cursor_lock(io);
+        }
         if session.is_active() {
             self.settle_left_ms = RESUME_SETTLE_MS;
             io.request_register();
@@ -395,6 +406,48 @@ impl Engine {
         self.keys.ab = ab_down;
     }
 
+    fn reset_cursor_lock(&mut self, io: &mut impl ControlIo) {
+        self.cursor_lock_target.reset();
+        if self.cursor_locked {
+            io.set_cursor_lock(None);
+            self.cursor_locked = false;
+        }
+        self.cursor_lock_elapsed_ms = CURSOR_LOCK_CHECK_MS;
+    }
+
+    fn update_cursor_lock(&mut self, dt_ms: f64, io: &mut impl ControlIo) {
+        if !self.config.cursor_lock_enabled
+            || !self.capture
+            || !self.session.is_active()
+            || self.bind.is_some()
+        {
+            self.reset_cursor_lock(io);
+            return;
+        }
+        self.cursor_lock_elapsed_ms += dt_ms;
+        if self.cursor_lock_elapsed_ms < CURSOR_LOCK_CHECK_MS {
+            return;
+        }
+        self.cursor_lock_elapsed_ms = 0.0;
+        if !io.input_desktop_active() {
+            self.cursor_lock_target.reset();
+            if self.cursor_locked {
+                io.set_cursor_lock(None);
+                self.cursor_locked = false;
+            }
+            return;
+        }
+        let target = self.cursor_lock_target.resolve_with(
+            |id| io.window_exists(id),
+            || io.foreground_window_id(),
+            || io.foreground_window(),
+        );
+        if target.is_some() || self.cursor_locked {
+            io.set_cursor_lock(target);
+            self.cursor_locked = target.is_some();
+        }
+    }
+
     fn toggle_capture(&mut self, io: &mut impl ControlIo) {
         if self.bind.is_some() {
             self.finish_bind(io);
@@ -408,6 +461,9 @@ impl Engine {
             return;
         }
         self.capture = on;
+        if !on {
+            self.reset_cursor_lock(io);
+        }
         self.restart_input(io);
         self.marker = if on {
             Marker::CaptureOn
@@ -431,6 +487,7 @@ impl Engine {
         if self.bind.is_none() {
             self.capture_before_bind = self.capture;
         }
+        self.reset_cursor_lock(io);
         self.set_capture(false, io);
         self.bind = Some(BindHelper::new(target));
     }

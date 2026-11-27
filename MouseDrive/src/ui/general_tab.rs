@@ -20,6 +20,7 @@ const GAME_GUIDE_URL: &str = "https://github.com/MouseDrive/MouseDrive#in-game-s
 pub const LOOP_INTERVALS_MS: [i32; 6] = [1, 2, 4, 5, 8, 10];
 const MOUSE_COMBO_WIDTH: f32 = 220.0;
 const SHOW_VJOY_DEVICE: bool = cfg!(windows);
+const SHOW_CURSOR_LOCK: bool = cfg!(windows);
 
 pub struct Env<'a> {
     pub snap: &'a Snapshot,
@@ -155,6 +156,15 @@ fn mouse(
             &mut cfg.input_sink_enabled,
             d.input_sink_enabled,
         );
+        if SHOW_CURSOR_LOCK {
+            check_row(
+                ui,
+                cx,
+                (s.cursor_lock, s.tip_cursor_lock),
+                &mut cfg.cursor_lock_enabled,
+                d.cursor_lock_enabled,
+            );
+        }
     });
     if !cfg.input_sink_enabled {
         ui.label(RichText::new(s.input_sink_off_warn).color(ui.visuals().error_fg_color));

@@ -29,6 +29,9 @@ pub(crate) trait ControlIo {
     fn key_down(&self, vk: i32) -> bool;
     fn buttons_swapped(&self) -> bool;
     fn app_foreground(&self) -> bool;
+    fn foreground_window(&self) -> Option<crate::platform::ForegroundWindow>;
+    fn foreground_window_id(&self) -> Option<crate::platform::WindowId>;
+    fn window_exists(&self, id: crate::platform::WindowId) -> bool;
     fn input_desktop_active(&self) -> bool;
     fn session(&self) -> SessionState;
 
@@ -43,12 +46,14 @@ pub(crate) trait ControlIo {
         clutch_required: bool,
         handbrake_required: bool,
     ) -> (SetupReport, Option<Box<dyn OutputBackend>>);
+    fn set_cursor_lock(&mut self, target: Option<crate::platform::WindowId>);
 
     fn play(&mut self, cue: Cue, volume_pct: u8);
 }
 
 pub(crate) struct SystemIo {
     sound: Option<SoundPlayer>,
+    cursor_lock: crate::platform::CursorLock,
 }
 
 impl SystemIo {
@@ -58,7 +63,10 @@ impl SystemIo {
             .ok();
         #[cfg(target_os = "linux")]
         keys::linux::watch_session();
-        Self { sound }
+        Self {
+            sound,
+            cursor_lock: crate::platform::CursorLock::new(),
+        }
     }
 }
 
@@ -128,6 +136,18 @@ impl ControlIo for SystemIo {
         keys::app_is_foreground()
     }
 
+    fn foreground_window(&self) -> Option<crate::platform::ForegroundWindow> {
+        crate::platform::foreground_window()
+    }
+
+    fn foreground_window_id(&self) -> Option<crate::platform::WindowId> {
+        crate::platform::foreground_window_id()
+    }
+
+    fn window_exists(&self, id: crate::platform::WindowId) -> bool {
+        crate::platform::window_exists(id)
+    }
+
     fn input_desktop_active(&self) -> bool {
         keys::input_desktop_active()
     }
@@ -175,5 +195,9 @@ impl ControlIo for SystemIo {
         if let Some(sound) = &self.sound {
             sound.play(cue, volume_pct);
         }
+    }
+
+    fn set_cursor_lock(&mut self, target: Option<crate::platform::WindowId>) {
+        self.cursor_lock.set(target);
     }
 }

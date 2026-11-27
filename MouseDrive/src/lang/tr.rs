@@ -512,6 +512,8 @@ const BASE: Strings = Strings {
     input_sink: "Oyun odaktayken fareyi oku (gerekli)",
     tip_input_sink: "Açıkken fare, pencere arka plandayken de okunur. Kapatırsanız oyun odaktayken direksiyon çalışmaz.",
     input_sink_off_warn: "Kapalı: oyun odaktayken fare okunmaz!",
+    cursor_lock: "İmleci oyun penceresine kilitle (sürüş sırasında)",
+    tip_cursor_lock: "Yakalama açıkken fare imlecini aktif oyun penceresinin içinde tutar; çoklu monitörde yan ekrana tıklamayı önler. Alt+Tab veya duraklatmada otomatik bırakır.",
     sec_keys: "Tuşlar",
     key_capture: "Yakalamayı aç/kapat",
     key_throttle: "Gaz",

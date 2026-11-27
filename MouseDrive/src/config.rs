@@ -151,6 +151,7 @@ pub struct Config {
 
     pub thread_interval_ms: i32,
     pub input_sink_enabled: bool,
+    pub cursor_lock_enabled: bool,
     pub exit_on_close: bool,
     pub capture_toggle_key: i32,
     pub language: i32,
@@ -195,6 +196,7 @@ impl Default for Config {
 
             thread_interval_ms: 4,
             input_sink_enabled: true,
+            cursor_lock_enabled: false,
             exit_on_close: true,
             capture_toggle_key: 0x77,
             language: 1,

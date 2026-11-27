@@ -515,6 +515,8 @@ pub struct Strings {
     pub input_sink: &'static str,
     pub tip_input_sink: &'static str,
     pub input_sink_off_warn: &'static str,
+    pub cursor_lock: &'static str,
+    pub tip_cursor_lock: &'static str,
     pub sec_keys: &'static str,
     pub key_capture: &'static str,
     pub key_throttle: &'static str,
