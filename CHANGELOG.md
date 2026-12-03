@@ -12,23 +12,29 @@ Security and dependency update. There are no new features or settings.
 ### Security
 
 - **Update archives.** The auto-updater reads release archives with `zip`
-  9.4.1, which fixes GHSA-m665-v7pm-7grj (CVE-2026-115905): earlier versions
-  could see different file names in an archive's central directory and in its
-  local headers. MouseDrive was not exposed in practice. It opens an archive
-  only after its SHA-256 matches `SHA256SUMS.txt`, reads it through the
-  central directory, and takes only the program out of it, which it stages
-  and starts once as a self-test before installing.
-- **Certificate checks.** rustls-webpki 0.103.16 (RUSTSEC-2026-0382) rejects
-  certificate chains through the distrusted emSign intermediates. It checks
+  9.9.0, which includes the fix for GHSA-m665-v7pm-7grj (CVE-2026-115905):
+  versions before 9.4.1 could see different file names in an archive's
+  central directory and in its local headers. MouseDrive was not exposed in
+  practice. It opens an archive only after its SHA-256 matches
+  `SHA256SUMS.txt`, reads it through the central directory, and takes only
+  the program out of it, which it stages and starts once as a self-test
+  before installing.
+- **Certificate checks.** rustls-webpki 0.103.17 rejects certificate chains
+  through the distrusted emSign intermediates (RUSTSEC-2026-0382). It checks
   the update downloads' HTTPS connections.
+- **URL handling.** `url` 2.5.9 fixes RUSTSEC-2026-0592: `Url::origin()`
+  could overflow the stack on a URL with many nested `blob:` prefixes.
+  MouseDrive was not exposed. Neither MouseDrive nor the crates that bring in
+  `url` (ureq and webbrowser) call `Url::origin()`.
 
 ### Changed
 
 - **Build.** MouseDrive uses eframe and egui 0.37 with egui_plot 0.38, sha2
   0.11, zip 9, toml 1.1, windows 0.62, libloading 0.9 and the pinned Rust
   1.99.1 toolchain; the minimum supported Rust version stays 1.95. Yanked
-  `async-executor` and `clipboard-win` releases are replaced. Releases are
-  built with cargo-about 0.9.3 and cargo-generate-rpm 0.21.1.
+  `async-executor`, `clipboard-win` and `pin-project-lite` releases are
+  replaced. Releases are built with cargo-about 0.9.3 and cargo-generate-rpm
+  0.21.1.
 
 ## [0.7.0] - 2026-10-15
 
