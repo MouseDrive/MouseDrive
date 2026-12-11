@@ -373,7 +373,7 @@ fn product_name(path: &str) -> Option<String> {
         let _ = CloseHandle(handle);
         ok
     };
-    if !ok {
+    if ok == 0 {
         return None;
     }
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
