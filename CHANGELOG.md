@@ -77,7 +77,9 @@ tab, and the header, icons and contrast are reworked.
   roots, as before. Proxy handling, timeouts and error texts are unchanged.
 - **Settings ranges.** Each setting's allowed range is defined once and
   shared by the sliders and the settings-file check.
-- **Build.** `zip` is updated to 9.6.1. CI builds the Windows release on pull
+- **Build.** `zip` is updated to 9.6.1, egui and eframe to 0.38, egui_plot to
+  0.39 and `windows` to 0.101, and locked crates with security advisories or
+  withdrawn releases are replaced. CI builds the Windows release on pull
   requests, pins every action to a commit, installs cargo-deny and
   cargo-about as prebuilt binaries and lists the binary sizes in the job
   summary.
