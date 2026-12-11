@@ -233,6 +233,10 @@ fn tls_config() -> TlsConfig {
 
 #[cfg(target_os = "linux")]
 fn tls_config() -> TlsConfig {
+    #[allow(
+        deprecated,
+        reason = "ring stays the provider until the Linux release build can take aws-lc-rs"
+    )]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     TlsConfig::builder()
         .provider(TlsProvider::Rustls)
