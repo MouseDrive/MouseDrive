@@ -174,7 +174,7 @@ impl Monitor {
         let window = (t0, latest);
         let weak = ui.visuals().weak_text_color();
         Plot::new("input_monitor")
-            .height(PLOT_HEIGHT)
+            .height((ui.available_height() - 12.).clamp(200., PLOT_HEIGHT * 1.5))
             .allow_zoom(false)
             .allow_drag(false)
             .allow_scroll(false)
@@ -203,7 +203,7 @@ impl Monitor {
             } else {
                 cx.s.freeze
             };
-            if ui.button(label).clicked() {
+            if super::theme::primary_button(ui, label).clicked() {
                 self.frozen = !self.frozen;
             }
             ui.label(cx.s.window_secs);

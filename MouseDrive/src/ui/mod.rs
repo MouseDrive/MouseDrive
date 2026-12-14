@@ -8,8 +8,11 @@ mod dashboard;
 mod diag;
 mod general_tab;
 mod keybind;
+#[cfg(test)]
+mod layout_tests;
 mod logo;
 mod monitor;
+mod navigation;
 mod notices;
 mod overview;
 mod pacing;
@@ -32,8 +35,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use eframe::egui::{
-    Align, CentralPanel, Context, Frame, Key, Layout, Margin, Modifiers, Panel, RichText,
-    ScrollArea, Ui,
+    CentralPanel, Context, Frame, Key, Margin, Modifiers, Panel, RichText, ScrollArea, Ui,
 };
 #[cfg(target_os = "linux")]
 use eframe::egui::{OpenUrl, OutputCommand};
@@ -69,10 +71,10 @@ use crate::lifecycle::ExitRequest;
 pub use self::startup::Startup;
 use self::startup::{crashed_notice, rolled_back_notice, updated_notice};
 
-const NAV_WIDTH: f32 = 176.0;
-const WIDE_LAYOUT: f32 = 980.0;
+const NAV_WIDTH: f32 = 208.0;
+const WIDE_LAYOUT: f32 = 940.0;
 const LIVE_PANEL_WIDTH: f32 = 260.0;
-const LIVE_PANEL_ROOM: f32 = 800.0;
+const LIVE_PANEL_ROOM: f32 = 860.0;
 #[cfg(target_os = "linux")]
 const URL_OPENER: &str = "xdg-open";
 
@@ -90,6 +92,7 @@ enum Tab {
     Brake,
     General,
     Monitor,
+    Setup,
 }
 
 struct ConfigWrite {
@@ -117,6 +120,7 @@ pub struct App {
     keybind: KeyBinder,
     calibration: Calibration,
     brake: BrakeTab,
+    section: general_tab::Section,
     tab: Tab,
     view: Option<(i32, f64)>,
     close: CloseState,
@@ -174,6 +178,7 @@ impl App {
             keybind: KeyBinder::default(),
             calibration: Calibration::default(),
             brake: BrakeTab::default(),
+            section: general_tab::Section::default(),
             tab: Tab::Overview,
             view: None,
             close: CloseState::default(),
@@ -324,46 +329,65 @@ impl App {
         Panel::top("top")
             .frame(
                 Frame::new()
-                    .fill(theme::SURFACE)
-                    .inner_margin(Margin::symmetric(22, 10)),
+                    .fill(theme::RAIL)
+                    .inner_margin(Margin::symmetric(22, 11)),
             )
             .show(ui, |ui| {
-                let action = status_bar::show(
-                    ui,
-                    cx,
-                    &self.snap,
-                    &self.setup.info,
-                    self.session.config(),
-                    self.loop_stalled,
-                    &self.hints,
-                );
-                if let Some(action) = action {
-                    self.run_status_action(action);
-                }
-                if self.close.second_close_armed(now_ms) {
-                    let warn = ui.visuals().warn_fg_color;
-                    ui.label(RichText::new(cx.s.close_again_hint).color(warn));
-                }
-                ui.add_space(2.0);
-                ui.horizontal_wrapped(|ui| {
-                    let mut env = profiles::Env {
-                        session: &mut self.session,
-                        shared: &self.shared,
-                        snap: &self.snap,
-                        notices: &mut self.notices,
-                    };
-                    self.profiles.bar(ui, cx, &mut env);
-                    #[cfg(feature = "updater")]
-                    self.updater.button(ui, cx, self.session.config_mut());
-                });
-                self.notices.show(ui, cx);
+                let compact = ui.available_width() < 640.;
+                ScrollArea::vertical()
+                    .id_salt("header_scroll")
+                    .max_height(ui.ctx().content_rect().height() * 0.32)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if let Some(action) = status_bar::controls(
+                                ui,
+                                cx,
+                                &self.snap,
+                                self.session.config(),
+                                self.tab == Tab::Setup,
+                            ) {
+                                self.run_status_action(action);
+                            }
+                            #[cfg(feature = "updater")]
+                            self.updater.button(ui, cx, self.session.config_mut());
+                            ui.add_space(8.);
+                            let mut env = profiles::Env {
+                                session: &mut self.session,
+                                shared: &self.shared,
+                                snap: &self.snap,
+                                notices: &mut self.notices,
+                            };
+                            if compact {
+                                self.profiles.compact(ui, cx, &mut env);
+                            } else {
+                                self.profiles.bar(ui, cx, &mut env);
+                            }
+                        });
+                        if let Some(action) = status_bar::alerts(
+                            ui,
+                            cx,
+                            &self.snap,
+                            &self.setup.info,
+                            self.session.config(),
+                            self.loop_stalled,
+                            &self.hints,
+                        ) {
+                            self.run_status_action(action);
+                        }
+                        if self.close.second_close_armed(now_ms) {
+                            let warn = ui.visuals().warn_fg_color;
+                            ui.label(RichText::new(cx.s.close_again_hint).color(warn));
+                        }
+                        self.notices.show(ui, cx);
+                    });
             });
     }
 
     fn run_status_action(&mut self, action: status_bar::Action) {
         use status_bar::Action;
         match action {
-            Action::OpenSetup => self.setup.open = true,
+            Action::OpenSetup => self.tab = Tab::Setup,
             Action::Reconnect => self.shared.send(Command::Reconnect),
             Action::CancelBind => self.shared.send(Command::CancelBind),
             Action::Start => self.shared.send(Command::SetCapture(true)),
@@ -380,38 +404,21 @@ impl App {
     }
 
     fn bottom_panel(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
-        Panel::bottom("diag").show(ui, |ui| {
-            let facts = (&self.snap, &self.setup.info, self.session.config());
-            self.diag.show(ui, cx, facts, now_ms);
-        });
-    }
-
-    fn navigation(&mut self, ui: &mut Ui, cx: &Cx, horizontal: bool) {
-        let items = [
-            (Tab::Overview, cx.s.nav_home),
-            (Tab::Steering, cx.s.tab_steering),
-            (Tab::Throttle, cx.s.tab_throttle),
-            (Tab::Brake, cx.s.tab_brake),
-            (Tab::Monitor, cx.s.nav_monitor),
-            (Tab::General, cx.s.nav_settings),
-        ];
-        let mut buttons = |ui: &mut Ui| {
-            for (tab, label) in items {
-                let width = if horizontal {
-                    0.0
-                } else {
-                    ui.available_width()
-                };
-                if theme::nav_button(ui, label, self.tab == tab, width).clicked() {
-                    self.tab = tab;
-                }
-            }
-        };
-        if horizontal {
-            ui.horizontal_wrapped(buttons);
-        } else {
-            buttons(ui);
-        }
+        Panel::bottom("diag")
+            .frame(
+                Frame::new()
+                    .fill(theme::RAIL)
+                    .inner_margin(Margin::symmetric(22, 4)),
+            )
+            .show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 26.;
+                let facts = (&self.snap, &self.setup.info, self.session.config());
+                ScrollArea::vertical()
+                    .id_salt("health_scroll")
+                    .max_height(ui.ctx().content_rect().height() * 0.35)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| self.diag.show(ui, cx, facts, now_ms));
+            });
     }
 
     fn side_panel(&mut self, ui: &mut Ui, cx: &Cx) {
@@ -423,26 +430,19 @@ impl App {
             .resizable(false)
             .frame(
                 Frame::new()
-                    .fill(theme::SURFACE)
-                    .inner_margin(Margin::same(14)),
+                    .fill(theme::RAIL)
+                    .inner_margin(Margin::symmetric(14, 16)),
             )
             .show(ui, |ui| {
-                ui.label(RichText::new(cx.s.nav_hint).small().color(theme::MUTED));
-                ui.add_space(8.0);
-                self.navigation(ui, cx, false);
-                ui.add_space(20.0);
-                ui.separator();
-                ui.add_space(8.0);
-                theme::hint(ui, cx.s.save_short);
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    if ui.button(cx.s.btn_setup).clicked() {
-                        self.setup.open = true;
-                    }
-                });
+                ScrollArea::vertical()
+                    .id_salt("nav_scroll")
+                    .show(ui, |ui| self.navigation(ui, cx, false));
             });
-        if !matches!(self.tab, Tab::Overview | Tab::Monitor)
-            && ui.available_width() >= LIVE_PANEL_ROOM
-        {
+    }
+
+    fn live_panel(&mut self, ui: &mut Ui, cx: &Cx) -> bool {
+        let visible = self.tab.tuning() && ui.available_width() >= LIVE_PANEL_ROOM;
+        if visible {
             Panel::right("live_output")
                 .exact_size(LIVE_PANEL_WIDTH)
                 .resizable(false)
@@ -459,11 +459,24 @@ impl App {
                         });
                 });
         }
+        visible
     }
 
     fn tab_content(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
         let steer_abs = self.snap.frame.steering.abs();
         match self.tab {
+            Tab::Setup => {
+                let env = setup::Env {
+                    shared: &self.shared,
+                    snap: &self.snap,
+                    #[cfg(target_os = "linux")]
+                    keyboard_keys: setup::binds_keyboard_keys(self.session.config()),
+                    device_id: &mut self.session.config_mut().vjoy_device_id,
+                    notices: &mut self.notices,
+                    open_bind_helper: &mut self.bind_helper_open,
+                };
+                self.setup.show(ui, cx, env);
+            }
             Tab::Overview => self.overview(ui, cx),
             Tab::Monitor => {
                 let cfg = self.session.config();
@@ -485,6 +498,7 @@ impl App {
             }
             Tab::General => {
                 let env = general_tab::Env {
+                    section: &mut self.section,
                     snap: &self.snap,
                     shared: &self.shared,
                     mice: &mut self.mice,
@@ -499,22 +513,26 @@ impl App {
     }
 
     fn central_panel(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
+        let has_live_panel = self.live_panel(ui, cx);
+        let small = ui.available_width() < 575.;
+        let margin = if small {
+            Margin::symmetric(12, 8)
+        } else {
+            Margin::symmetric(22, 16)
+        };
         CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(theme::BACKGROUND)
-                    .inner_margin(Margin::same(24)),
-            )
+            .frame(Frame::new().fill(theme::BACKGROUND).inner_margin(margin))
             .show(ui, |ui| {
                 if ui.ctx().content_rect().width() < WIDE_LAYOUT {
                     self.navigation(ui, cx, true);
-                    ui.add_space(14.0);
+                    ui.add_space(6.0);
                 }
-                ScrollArea::vertical()
+                ScrollArea::new([small, true])
                     .id_salt(format!("workspace_scroll_{:?}", self.tab))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let (title, description) = match self.tab {
+                            Tab::Setup => (cx.s.getting_started, ""),
                             Tab::Overview => (cx.s.home_title, cx.s.home_desc),
                             Tab::Steering => (cx.s.tab_steering, cx.s.steering_intro),
                             Tab::Throttle => (cx.s.tab_throttle, cx.s.throttle_intro),
@@ -522,9 +540,16 @@ impl App {
                             Tab::General => (cx.s.nav_settings, cx.s.general_intro),
                             Tab::Monitor => (cx.s.nav_monitor, cx.s.monitor_intro),
                         };
-                        theme::heading(ui, title);
-                        theme::hint(ui, description);
-                        ui.add_space(12.0);
+                        if !small {
+                            theme::heading(ui, title);
+                        }
+                        if !description.is_empty() && !(small && self.tab == Tab::Overview) {
+                            theme::hint(ui, description);
+                        }
+                        if !has_live_panel && self.tab.tuning() {
+                            dashboard::inline(ui, cx, &self.snap, self.session.config(), self.tab);
+                        }
+                        ui.add_space(6.0);
                         ui.push_id(format!("page_{:?}", self.tab), |ui| {
                             self.tab_content(ui, cx, now_ms)
                         });
@@ -533,9 +558,19 @@ impl App {
     }
 
     fn render_panels(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
+        if std::mem::take(&mut self.setup.open) {
+            self.tab = Tab::Setup;
+        }
+        self.side_panel(ui, cx);
         self.top_panel(ui, cx, now_ms);
         self.bottom_panel(ui, cx, now_ms);
-        self.side_panel(ui, cx);
+        #[cfg(target_os = "linux")]
+        if self.tab != Tab::Setup {
+            self.setup.leave();
+        }
+        if self.tab != Tab::General && self.keybind.listening() {
+            self.keybind = KeyBinder::default();
+        }
         self.central_panel(ui, cx, now_ms);
     }
 
@@ -548,18 +583,6 @@ impl App {
     }
 
     fn windows(&mut self, ctx: &Context, cx: &Cx, now_ms: f64) {
-        if self.setup.open {
-            let env = setup::Env {
-                shared: &self.shared,
-                snap: &self.snap,
-                #[cfg(target_os = "linux")]
-                keyboard_keys: setup::binds_keyboard_keys(self.session.config()),
-                device_id: &mut self.session.config_mut().vjoy_device_id,
-                notices: &mut self.notices,
-                open_bind_helper: &mut self.bind_helper_open,
-            };
-            self.setup.show(ctx, cx, env);
-        }
         if self.bind_helper_open {
             bind_helper::show(
                 ctx,

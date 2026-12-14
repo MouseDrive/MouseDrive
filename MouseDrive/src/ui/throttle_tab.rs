@@ -24,7 +24,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, t: &mut Tuning, steer_abs: f64) {
         theme::hint(ui, s.throttle_help);
         grid(ui, "thr_ramp", |ui| ramp_rows(ui, cx, t, &d));
     });
-    ui.add_space(12.0);
+
     theme::card(ui, |ui| {
         grid(ui, "thr_cut_toggle", |ui| {
             let label = (s.cut_enabled, s.tip_cut_enabled);
@@ -41,7 +41,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, t: &mut Tuning, steer_abs: f64) {
             cut_plot(ui, cx, t, steer_abs);
         }
     });
-    ui.add_space(12.0);
+
     theme::card(ui, |ui| {
         let enabled = t.throttle_cut_enabled;
         CollapsingHeader::new(s.advanced_controls)

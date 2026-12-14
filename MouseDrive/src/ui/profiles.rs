@@ -132,51 +132,56 @@ impl ProfilesUi {
         }
     }
 
+    pub fn compact(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
+        if self.store.is_none() {
+            return;
+        }
+        let label = if env.session.is_dirty() {
+            format!("{} •", cx.s.profile)
+        } else {
+            cx.s.profile.to_owned()
+        };
+        ui.menu_button(label, |ui| {
+            ui.set_min_width(220.);
+            ui.with_layout(
+                eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
+                |ui| self.combo(ui, cx, env),
+            );
+            self.actions(ui, cx, env);
+        });
+    }
+
     pub fn bar(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
         if self.store.is_none() {
             return;
         }
-        self.combo(ui, cx, env);
+        use eframe::egui::{Align, Layout};
+        let layout = Layout::right_to_left(Align::Center).with_main_wrap(true);
+        ui.with_layout(layout, |ui| {
+            self.actions(ui, cx, env);
+            self.combo(ui, cx, env);
+        });
+    }
+    fn actions(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
         let saving = self.saving_current(env.session);
         let dirty = env.session.is_dirty() && !saving;
-        if ui
-            .add_enabled(
-                dirty,
-                Button::new(
-                    RichText::new(cx.s.btn_save)
-                        .strong()
-                        .color(super::theme::TEXT),
-                )
-                .fill(if dirty {
-                    super::theme::PRIMARY
-                } else {
-                    super::theme::ELEVATED
-                }),
-            )
-            .on_hover_text(cx.s.save_hint)
-            .clicked()
+        if saving {
+            ui.spinner();
+            ui.label(cx.s.saving);
+        } else if dirty
+            && super::theme::primary_button(ui, cx.s.btn_save)
+                .on_hover_text(format!(
+                    "{}\n{}\n{}",
+                    cx.s.profile_unsaved, cx.s.save_hint, cx.s.tip_unsaved
+                ))
+                .clicked()
         {
             self.save_active(cx.s, env.session, env.notices);
         }
-        let state = if saving {
-            cx.s.saving
-        } else if dirty {
-            cx.s.profile_unsaved
-        } else {
-            cx.s.profile_saved
-        };
-        ui.label(RichText::new(state).small().color(if dirty {
-            ui.visuals().warn_fg_color
-        } else {
-            super::theme::MUTED
-        }))
-        .on_hover_text(if saving || dirty {
-            cx.s.tip_unsaved
-        } else {
-            cx.s.profile_saved
-        });
         self.menu(ui, cx, env);
-        history_buttons(ui, cx, env.session);
+        if env.session.can_undo() || env.session.can_redo() {
+            history_buttons(ui, cx, env.session);
+        }
         let compare_label = match env.snap.ab_side {
             Some(AbSide::A) => "A/B: A",
             Some(AbSide::B) => "A/B: B",
@@ -192,20 +197,34 @@ impl ProfilesUi {
     fn combo(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
         let active = env.session.config().active_profile.clone();
         let mut chosen = None;
-        let label = ui.label(cx.s.profile);
-        ui.add_enabled_ui(env.snap.ab_side.is_none(), |ui| {
-            ComboBox::from_id_salt("profile_combo")
-                .selected_text(&active)
-                .show_ui(ui, |ui| {
-                    for name in &self.names {
-                        if ui.selectable_label(*name == active, name).clicked() {
-                            chosen = Some(name.clone());
+        let combo = ui
+            .add_enabled_ui(env.snap.ab_side.is_none(), |ui| {
+                ComboBox::from_id_salt("profile_combo")
+                    .width(145.)
+                    .truncate()
+                    .selected_text(&active)
+                    .show_ui(ui, |ui| {
+                        for name in &self.names {
+                            if ui.selectable_label(*name == active, name).clicked() {
+                                chosen = Some(name.clone());
+                            }
                         }
-                    }
-                })
-                .response
-                .labelled_by(label.id);
-        });
+                    })
+                    .response
+            })
+            .inner;
+        let label = ui
+            .label(
+                RichText::new(cx.s.profile)
+                    .size(14.)
+                    .color(super::theme::MUTED),
+            )
+            .on_hover_text(if env.session.is_dirty() {
+                cx.s.save_short
+            } else {
+                cx.s.profile_saved
+            });
+        combo.labelled_by(label.id);
         if let Some(name) = chosen {
             self.request_switch(name, cx.s, env);
         }
@@ -593,19 +612,26 @@ fn close_choice(choice: Option<Choice>, should_close: bool) -> Option<Choice> {
 
 fn history_buttons(ui: &mut Ui, cx: &Cx, session: &mut Session) {
     let (can_undo, can_redo) = (session.can_undo(), session.can_redo());
-    let undo = ui
-        .add_enabled(can_undo, Button::new("⟲"))
-        .on_hover_text(cx.s.btn_undo);
-    undo.widget_info(|| WidgetInfo::labeled(Role::Button, can_undo, cx.s.btn_undo));
-    if undo.clicked() {
-        session.undo();
+    // The window toolbar is right-aligned, the compact menu runs top to bottom.
+    let mut items = [
+        (true, can_undo, "⟲", cx.s.btn_undo),
+        (false, can_redo, "⟳", cx.s.btn_redo),
+    ];
+    if ui.layout().prefer_right_to_left() {
+        items.reverse();
     }
-    let redo = ui
-        .add_enabled(can_redo, Button::new("⟳"))
-        .on_hover_text(cx.s.btn_redo);
-    redo.widget_info(|| WidgetInfo::labeled(Role::Button, can_redo, cx.s.btn_redo));
-    if redo.clicked() {
-        session.redo();
+    for (undo, enabled, icon, label) in items {
+        let button = ui
+            .add_enabled(enabled, Button::new(icon))
+            .on_hover_text(label);
+        button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
+        if button.clicked() {
+            if undo {
+                session.undo();
+            } else {
+                session.redo();
+            }
+        }
     }
 }
 

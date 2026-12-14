@@ -22,7 +22,8 @@ pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
             param_row(ui, cx, &p, &mut cfg.tuning.mouse_sens);
         });
         ergonomics(ui, cx, cfg);
-        ui.add_space(6.0);
+    });
+    theme::card(ui, |ui| {
         let t = &mut cfg.tuning;
         grid(ui, "steer_mode", |ui| {
             combo_row(
@@ -38,7 +39,7 @@ pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
         ui.label(RichText::new(s.mode_desc[mode.to_i32() as usize]).color(theme::MUTED));
         grid(ui, "steer_mode_rows", |ui| mode_rows(ui, cx, t, &d, mode));
     });
-    ui.add_space(12.0);
+
     theme::card(ui, |ui| {
         CollapsingHeader::new(s.advanced_controls)
             .id_salt("steer_advanced")

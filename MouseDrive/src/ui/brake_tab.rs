@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
 use eframe::egui::{CollapsingHeader, Color32, RichText, Ui};
-use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
+use egui_plot::{Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
 use mousedrive::config::Tuning;
 use mousedrive::control::Snapshot;
 use mousedrive::curve::Curve;
@@ -90,13 +90,14 @@ impl BrakeTab {
     pub fn show(&mut self, ui: &mut Ui, cx: &Cx, t: &mut Tuning, snap: &Snapshot, now_ms: f64) {
         let (s, d) = (cx.s, Tuning::default());
         theme::card(ui, |ui| response(ui, cx, t, &d));
-        ui.add_space(12.0);
+
         theme::card(ui, |ui| {
             CollapsingHeader::new(s.brake_preview)
                 .id_salt("brake_preview")
+                .default_open(true)
                 .show(ui, |ui| self.plot(ui, cx, t, snap, now_ms));
         });
-        ui.add_space(12.0);
+
         theme::card(ui, |ui| {
             CollapsingHeader::new(s.advanced_controls)
                 .id_salt("brake_advanced")
@@ -136,7 +137,6 @@ impl BrakeTab {
             .x_axis_label(cx.s.axis_ms)
             .y_axis_label(cx.s.axis_brake_pct)
             .y_axis_formatter(move |m, _| lang.pct(m.value, 0))
-            .legend(Legend::default())
             .show(ui, |plot| {
                 for span in &timeline.spans {
                     plot.polygon(span_polygon(span, cx));
@@ -157,6 +157,18 @@ impl BrakeTab {
                     plot.points(marker);
                 }
             });
+        ui.horizontal_wrapped(|ui| {
+            for span in &timeline.spans {
+                let label = cx.s.phase_names[phase_index(span.phase)];
+                ui.label(RichText::new(label).small().color(theme::MUTED))
+                    .on_hover_text(format!(
+                        "{} – {} {}",
+                        lang.num(span.start_ms, 0),
+                        lang.num(span.end_ms, 0),
+                        cx.s.axis_ms
+                    ));
+            }
+        });
     }
 }
 
@@ -174,8 +186,8 @@ fn span_polygon<'a>(span: &PhaseSpan, cx: &Cx) -> Polygon<'a> {
 
 fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
     let s = cx.s;
-    theme::hint(ui, s.brake_help);
-    ui.label(RichText::new(s.brake_response).strong());
+    ui.label(RichText::new(s.brake_response).strong())
+        .on_hover_text(s.brake_help);
     grid(ui, "brake_response", |ui| {
         let ceiling = Param::new(
             s.brake_ceiling,

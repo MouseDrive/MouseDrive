@@ -21,7 +21,7 @@ MouseDrive converts mouse and keyboard input into virtual joystick signals for r
 
 Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/releases/).
 
-> **Windows:** extract `MouseDrive-vX.Y.Z-windows-x64.zip`, place `vJoyInterface.dll` next to `mousedrive.exe`, and run. Each release also has `mousedrive.exe` on its own.
+> **Windows:** install [vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) if needed. Extract `MouseDrive-vX.Y.Z-windows-x64.zip` and run `mousedrive.exe`. MouseDrive looks for the DLL in the vJoy installation folder automatically. The standalone EXE also requires vJoy.
 >
 > **Linux:** extract `MouseDrive-vX.Y.Z-linux-x64.zip`, run `./mousedrive` in the `MouseDrive-vX.Y.Z` folder and follow the one-time [Linux setup](#linux). The `.deb` (Debian, Ubuntu) and `.rpm` (Fedora, openSUSE) packages install the mouse and `/dev/uinput` rule (not the optional keyboard rule), the `uinput` module setting, the menu entry and the icon for you and are updated by the package manager; see [packaging/README.md](packaging/README.md). A PKGBUILD for an AUR package, `mousedrive-bin`, is in `packaging/aur/`; the package is not on the AUR yet.
 >
@@ -41,7 +41,7 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 
 **Profiles and tuning workflow**
 
-- **Profiles** — Driving settings per car/track in `profiles\<name>.toml` (shareable; app settings stay in `config.toml`). Save, save as, duplicate, rename, delete; an unsaved-changes dot and a prompt before switching.
+- **Profiles** — Driving settings per car/track in `profiles\<name>.toml` (shareable; app settings stay in `config.toml`). Save appears when you change a driving setting. Use Manage to save a copy, duplicate, rename or delete a profile. MouseDrive asks before switching away from unsaved changes.
 - **Undo / redo** (Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z), *Revert to saved*, per-setting *reset to default*.
 - **A/B comparison** — Keep the current settings as A, edit B, and switch with a hotkey while driving. Profile and A/B switches apply only when both pedals are released.
 
@@ -78,13 +78,15 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 | Capture key (default F8) | — | Toggle input capture |
 | A/B key (unset by default) | — | Switch between A and B settings |
 
-All keys can be reassigned in **App settings → Keys**.
+All keys can be reassigned in **Settings → Keys**.
+
+The **Overview** dashboard shows steering and pedal output. Select a quick tuning tile to adjust the corresponding axis and watch its live response. In a narrow window, the page selector replaces the sidebar. At higher zoom levels, open **Profile** to save or compare settings.
 
 ## Quick start
 
-1. **Windows:** install [vJoy](https://github.com/BrunnerInnovation/vJoy) and enable a device with **X / Y / Rz** axes and **2 buttons** (Device 1 by default). **Linux:** run the one-time [Linux setup](#linux).
-2. Run [MouseDrive](https://github.com/MouseDrive/MouseDrive/releases/latest). If anything is missing, the **Setup** window lists what to fix.
-3. Bind the axes in your game with the **Axis bind helper**.
+1. **Windows:** install [vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) and enable a device with **X / Y / Rz** axes and **2 buttons** (Device 1 by default). **Linux:** run the one-time [Linux setup](#linux).
+2. Run [MouseDrive](https://github.com/MouseDrive/MouseDrive/releases/latest). If anything is missing, the **Setup** page lists what to fix.
+3. Open **Setup** and check the steering, throttle and brake bars. Use the **Axis bind helper** to assign each control in your game.
 4. Set the game's deadzone to 0, linearity to 1 and filtering off — see [In-game settings](#in-game-settings).
 
 `vJoyInterface.dll` is searched next to the exe, then in `Program Files\vJoy\x64`, then on the standard DLL path. If several copies exist, the one matching the installed driver version is used.
@@ -95,7 +97,7 @@ MouseDrive runs natively on x86-64 Linux. It reads mice and keyboards through **
 
 ### One-time setup
 
-MouseDrive needs two permissions: to create the virtual wheel through `/dev/uinput` and to read your mouse. The **Setup** window shows these commands with a one-sentence explanation for each step; **Copy setup commands** puts them on the clipboard. They work in bash, zsh and fish:
+MouseDrive needs two permissions: to create the virtual wheel through `/dev/uinput` and to read your mouse. The **Setup** page shows these commands with a one-sentence explanation for each step; **Copy setup commands** puts them on the clipboard. They work in bash, zsh and fish:
 
 ```sh
 sudo modprobe uinput
@@ -181,7 +183,7 @@ MouseDrive already shapes the input (steering mode, smoothing, throttle cut, bra
 | Axis mapping | **separate axes** | Throttle = vJoy **Y**, brake = vJoy **Rz** (Linux under Proton/Wine: **Z**); do not use a "combined pedals" axis. |
 | Axis direction | **0 = released** | If a pedal reads inverted, toggle the game's *invert* option for that axis. |
 
-- **Binding:** use the **Axis bind helper** (*Overview → Bind your game controls*, or the *Setup* window). Pick the axis, switch to the game during the 5 s countdown and click the binding row; for the next 4 s only that axis (or gear button) moves.
+- **Binding:** use the **Axis bind helper** under **Setup → Bind your game controls**. Pick the axis, switch to the game during the 5 s countdown and click the binding row; for the next 4 s only that axis (or gear button) moves.
 - **Check what the game receives:** *Set up USB game controllers* (`joy.cpl`) → vJoy Device → *Properties* shows the raw axes. If they are right but the car is not, the problem is a game setting.
 - **Check what the game receives on Linux:**
   1. Start MouseDrive and turn capture on.
@@ -328,23 +330,23 @@ Packaging and release files are in `packaging/` and `.github/` ([packaging/READM
 
 ## Troubleshooting
 
-Start with the **Setup** window: it checks every requirement and says how to fix each failure. **Copy diagnostics** (bottom line → *Connection details*) gives a summary to paste into a bug report.
+Start with the **Setup** page: it checks every requirement and says how to fix each failure. **Copy diagnostics** (bottom line → *Connection details*) gives a summary to paste into a bug report.
 
 | Problem | Solution |
 |---------|----------|
 | "vJoyInterface.dll not found" | Install vJoy, or place the DLL next to the exe or in `Program Files\vJoy\x64` |
 | DLL and driver versions differ | Remove old `vJoyInterface.dll` copies next to the exe, or reinstall vJoy |
 | "vJoy not enabled" | Check that the vJoy driver is installed and enabled (vJoyConf) |
-| DEVICE BUSY | Another feeder (Joystick Gremlin, SimHub, UCR…) owns the device — close it or choose another vJoy device in **App settings → Output** |
+| DEVICE BUSY | Another feeder (Joystick Gremlin, SimHub, UCR…) owns the device — close it or choose another vJoy device in **Settings → Connection → Output** |
 | CONNECTION LOST | MouseDrive retries every second on its own; after 15 s the status becomes SETUP REQUIRED and it keeps retrying every 2 s. **Reconnect** forces a retry |
-| MOUSE NOT READ | Turn on **Read mouse while the game has focus** in **App settings → Mouse**. If the selected mouse is not found, plug it back in, pick it again or click **Use all mice**. On Linux, check **Mouse access** in the Setup window |
-| Linux: uinput, permission or mouse access row fails | Run the setup commands shown in the **Setup** window ([Linux setup](#one-time-setup)); they apply within seconds |
+| MOUSE NOT READ | Turn on **Read mouse while the game has focus** in **Settings → Connection → Mouse**. If the selected mouse is not found, plug it back in, pick it again or click **Use all mice**. On Linux, check **Mouse access** on the Setup page |
+| Linux: uinput, permission or mouse access row fails | Run the setup commands shown in the **Setup** page ([Linux setup](#one-time-setup)); they apply within seconds |
 | Linux: the capture key or the gear keys do nothing | Keyboard access is optional; see [keyboard access](#optional-keyboard-access), or bind the capture key to a mouse side button |
 | Linux: the wheel is off-centre after the system was busy, or *Some mouse input was lost* appears | The kernel dropped mouse events because MouseDrive was not scheduled in time; middle-click to recentre. Held pedals are checked again at once. *Connection details* counts the cases; if it keeps happening, check *Thread priority* there |
 | Linux: *Another tool has grabbed the selected mouse* | input-remapper, keyd or evsieve took the mouse and only its virtual copy moves. Exclude the mouse in that tool, or close it |
 | Linux: *found on a new port* | The selected mouse is missing and the same model appeared on another port; MouseDrive reads it there for now. Click **Save** to keep it selected, otherwise the old port stays saved |
 | Linux: a game controller's touchpad or a laptop touchpad does not steer | By design: touchpads are not read for steering. `mousedrive --list-devices` shows what is used and why |
-| Linux: the game does not list the wheel or binds the wrong brake axis | Check *Games can read the virtual wheel* in the Setup window. Under Proton/Wine the brake is the **Z** axis |
+| Linux: the game does not list the wheel or binds the wrong brake axis | Check *Games can read the virtual wheel* on the Setup page. Under Proton/Wine the brake is the **Z** axis |
 | Linux: the window does not open | MouseDrive names missing system libraries in a notification and on stderr ([requirements](#requirements)). If the Wayland window fails, MouseDrive retries once through XWayland; `mousedrive --x11` forces X11. The log (`~/.local/state/mousedrive/mousedrive.log`) has the error |
 | "MouseDrive is already running" | Only one MouseDrive runs per user. Use the open window (it may be minimized) or close it first |
 | PAUSED | Press the capture key (default **F8**). On Linux, PAUSED with a message about a locked screen or a session that is not in the foreground ends by itself when you unlock or switch back |

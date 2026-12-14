@@ -21,7 +21,18 @@ pub const LOOP_INTERVALS_MS: [i32; 6] = [1, 2, 4, 5, 8, 10];
 const MOUSE_COMBO_WIDTH: f32 = 220.0;
 const SHOW_VJOY_DEVICE: bool = cfg!(windows);
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    #[default]
+    View,
+    Connection,
+    Keys,
+    Sound,
+    Game,
+}
+
 pub struct Env<'a> {
+    pub section: &'a mut Section,
     pub snap: &'a Snapshot,
     pub shared: &'a Shared,
     pub mice: &'a mut Vec<MouseInfo>,
@@ -32,38 +43,49 @@ pub struct Env<'a> {
 }
 
 pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config, env: Env) {
-    theme::card(ui, |ui| view(ui, cx, cfg));
-    ui.add_space(12.0);
-    theme::card(ui, |ui| {
-        ui.label(RichText::new(cx.s.connection_tools).strong());
-        mouse(ui, cx, cfg, env.mice, env.calibration);
-        if env.snap.device_filter == DeviceFilter::SelectedMissing {
-            ui.horizontal_wrapped(|ui| {
-                let warn = ui.visuals().warn_fg_color;
-                ui.label(RichText::new(cx.s.det_mouse_missing).color(warn));
-                if ui.button(cx.s.act_use_all_mice).clicked() {
-                    cfg.mouse_device.clear();
-                }
-            });
+    let s = cx.s;
+    ui.horizontal_wrapped(|ui| {
+        ui.visuals_mut().selection.bg_fill = theme::SELECTED;
+        ui.spacing_mut().item_spacing.x = 6.;
+        for (section, title) in [
+            (Section::View, s.sec_view),
+            (Section::Connection, s.connection_tools),
+            (Section::Keys, s.sec_keys),
+            (Section::Sound, s.feedback_title),
+            (Section::Game, s.sec_game),
+        ] {
+            let color = if *env.section == section {
+                theme::ACCENT
+            } else {
+                theme::MUTED
+            };
+            ui.selectable_value(env.section, section, RichText::new(title).color(color));
         }
-        eframe::egui::CollapsingHeader::new(cx.s.sec_output)
-            .id_salt("output_details")
-            .show(ui, |ui| output(ui, cx, cfg, env.snap));
     });
-    ui.add_space(12.0);
-    theme::card(ui, |ui| keys(ui, cx, cfg, env.keybind));
-    ui.add_space(12.0);
-    theme::card(ui, |ui| {
-        eframe::egui::CollapsingHeader::new(cx.s.feedback_title)
-            .id_salt("feedback_details")
-            .show(ui, |ui| feedback(ui, cx, cfg, env.shared));
-        eframe::egui::CollapsingHeader::new(cx.s.sec_game)
-            .id_salt("game_details")
-            .show(ui, |ui| game(ui, cx));
+    if *env.section != Section::Keys && env.keybind.listening() {
+        *env.keybind = KeyBinder::default();
+    }
+    theme::card(ui, |ui| match *env.section {
+        Section::View => view(ui, cx, cfg),
+        Section::Keys => keys(ui, cx, cfg, env.keybind),
+        Section::Sound => feedback(ui, cx, cfg, env.shared),
+        Section::Game => game(ui, cx),
+        Section::Connection => {
+            mouse(ui, cx, cfg, env.mice, env.calibration);
+            if env.snap.device_filter == DeviceFilter::SelectedMissing {
+                ui.horizontal_wrapped(|ui| {
+                    let warn = ui.visuals().warn_fg_color;
+                    ui.label(RichText::new(cx.s.det_mouse_missing).color(warn));
+                    if ui.button(cx.s.act_use_all_mice).clicked() {
+                        cfg.mouse_device.clear();
+                    }
+                });
+            }
+            output(ui, cx, cfg, env.snap);
+        }
     });
     #[cfg(feature = "updater")]
-    {
-        ui.add_space(12.0);
+    if *env.section == Section::View {
         theme::card(ui, |ui| env.updater.section(ui, cx, cfg));
     }
 }
@@ -212,7 +234,6 @@ pub fn mouse_label(device: &str, mice: &[MouseInfo], all: &str) -> String {
 
 fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
     let (s, d) = (cx.s, Config::default());
-    section(ui, s.sec_keys);
     grid(ui, "gen_keys", |ui| {
         key_row(
             ui,
@@ -290,7 +311,6 @@ fn feedback(ui: &mut Ui, cx: &Cx, cfg: &mut Config, shared: &Shared) {
 
 fn view(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
     let (s, d) = (cx.s, Config::default());
-    section(ui, s.sec_view);
     let languages: Vec<&str> = Lang::ALL.iter().map(|l| l.label()).collect();
     grid(ui, "gen_view", |ui| {
         combo_row(
@@ -318,7 +338,6 @@ fn view(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
 
 fn game(ui: &mut Ui, cx: &Cx) {
     let s = cx.s;
-    section(ui, s.sec_game);
     for item in s.game_checklist {
         ui.label(format!("• {item}"));
     }

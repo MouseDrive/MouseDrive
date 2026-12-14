@@ -105,11 +105,15 @@ pub fn param_row(ui: &mut Ui, cx: &Cx, p: &Param, value: &mut f64) -> bool {
         .step_by(fmt.step())
         .custom_formatter(move |v, _| fmt.text(lang, v))
         .custom_parser(move |t| fmt.parse(t));
+    let previous = ui.visuals().selection;
+    ui.visuals_mut().selection.bg_fill = theme::ACCENT;
+    ui.visuals_mut().selection.stroke.color = theme::BACKGROUND;
     let mut changed = ui
         .add(slider)
         .labelled_by(label.id)
         .on_hover_text(&tip)
         .changed();
+    ui.visuals_mut().selection = previous;
     let differs = (*value - p.default).abs() > 1e-9;
     if reset_cell(ui, cx, differs, &p.fmt.text(cx.lang, p.default)) {
         *value = p.default;
@@ -128,6 +132,42 @@ pub fn param_row_i32(ui: &mut Ui, cx: &Cx, p: &Param, value: &mut i32) -> bool {
     changed
 }
 
+fn toggle(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
+    let (area, mut response) = ui.allocate_exact_size(vec2(42., 32.), Sense::click());
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), *value, label));
+    let t = ui.ctx().animate_bool(response.id, *value);
+    let rail = Rect::from_center_size(area.center(), vec2(38., 21.));
+    let p = ui.painter();
+    p.rect_filled(
+        rail,
+        11.,
+        if *value { theme::ACCENT } else { theme::BORDER },
+    );
+    if response.hovered() || response.has_focus() {
+        p.rect_stroke(
+            rail.expand(2.),
+            13.,
+            Stroke::new(1.5, theme::TEXT),
+            StrokeKind::Outside,
+        );
+    }
+    let center = pos2(rail.left() + 10.5 + t * 17., rail.center().y);
+    p.circle_filled(
+        center,
+        7.5,
+        if *value {
+            theme::BACKGROUND
+        } else {
+            theme::TEXT
+        },
+    );
+    response
+}
+
 pub fn check_row(
     ui: &mut Ui,
     cx: &Cx,
@@ -136,8 +176,7 @@ pub fn check_row(
     default: bool,
 ) -> bool {
     let l = ui.label(label).on_hover_text(tip);
-    let mut changed = ui
-        .checkbox(value, "")
+    let mut changed = toggle(ui, value, label)
         .labelled_by(l.id)
         .on_hover_text(tip)
         .changed();
@@ -197,12 +236,15 @@ fn reset_cell(ui: &mut Ui, cx: &Cx, differs: bool, default_text: &str) -> bool {
 }
 
 pub fn grid(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
-    ui.spacing_mut().slider_width = (ui.available_width() * 0.32).clamp(100.0, 200.0);
-    Grid::new(id)
-        .num_columns(3)
-        .max_col_width((ui.available_width() * 0.44).clamp(120.0, 260.0))
-        .spacing([10.0, 6.0])
-        .show(ui, add);
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 26.;
+        ui.spacing_mut().slider_width = (ui.available_width() * 0.32).clamp(100.0, 200.0);
+        Grid::new(id)
+            .num_columns(3)
+            .max_col_width((ui.available_width() * 0.44).clamp(120.0, 260.0))
+            .spacing([12.0, 8.0])
+            .show(ui, add);
+    });
 }
 
 pub fn section(ui: &mut Ui, title: &str) {
@@ -211,48 +253,80 @@ pub fn section(ui: &mut Ui, title: &str) {
     ui.separator();
 }
 
-pub fn chip(ui: &mut Ui, text: &str, dot: Option<Color32>) -> Response {
+/// A readout in the connection strip, distinct from clickable controls.
+pub fn chip(ui: &mut Ui, text: &str, dot: Option<Color32>) {
+    if let Some(color) = dot {
+        let (area, p) = ui.allocate_painter(vec2(8., 12.), Sense::hover());
+        p.circle_filled(area.rect.center(), 3.5, color);
+    }
+    ui.label(RichText::new(text).size(13.).color(theme::MUTED));
+}
+
+pub fn status_badge(ui: &mut Ui, label: &str, color: Color32) -> Response {
     Frame::NONE
-        .fill(theme::BACKGROUND)
-        .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(2.0)
-        .inner_margin(Margin::symmetric(8, 3))
+        .fill(color.gamma_multiply(0.11))
+        .corner_radius(16.)
+        .inner_margin(Margin::symmetric(11, 5))
         .show(ui, |ui| {
+            ui.spacing_mut().interact_size.y = 16.;
             ui.horizontal(|ui| {
-                if let Some(c) = dot {
-                    let (r, p) = ui.allocate_painter(vec2(9.0, 9.0), Sense::hover());
-                    p.rect_filled(r.rect.shrink(2.0), 0.0, c);
-                }
-                ui.label(
-                    RichText::new(text)
-                        .monospace()
-                        .size(12.0)
-                        .color(theme::TEXT),
-                );
-            });
+                let (area, p) = ui.allocate_painter(vec2(9., 15.), Sense::hover());
+                p.circle_filled(area.rect.center(), 3.5, color);
+                ui.label(RichText::new(label).strong().size(12.).color(color))
+            })
+            .inner
         })
-        .response
+        .inner
 }
 
-pub fn pill(ui: &mut Ui, text: &str, bg: Color32) -> Response {
-    Frame::NONE
-        .fill(bg)
-        .stroke(Stroke::new(1.0_f32, theme::BORDER))
-        .corner_radius(2.0)
-        .inner_margin(Margin::symmetric(10, 3))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .strong()
-                    .monospace()
-                    .size(12.0)
-                    .color(text_on(bg)),
+pub fn keycap(ui: &mut Ui, label: &str, lit: Option<Color32>) -> Response {
+    let bg = lit.unwrap_or(theme::RAIL);
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        eframe::egui::FontId::monospace(13.),
+        text_on(bg),
+    );
+    let (rect, response) =
+        ui.allocate_exact_size(vec2((text.size().x + 14.).max(27.), 25.), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 5., bg);
+    p.rect_stroke(
+        rect,
+        5.,
+        Stroke::new(1., lit.unwrap_or(theme::BORDER)),
+        StrokeKind::Inside,
+    );
+    p.galley(rect.center() - text.size() * 0.5, text, text_on(bg));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, label));
+    response
+}
+
+pub enum MouseButton {
+    Left,
+    Middle,
+    Right,
+}
+
+pub fn mouse_icon(ui: &mut Ui, button: MouseButton, ink: Color32) {
+    let (area, p) = ui.allocate_painter(vec2(15., 21.), Sense::hover());
+    let rect = area.rect.shrink(0.5);
+    p.rect_stroke(rect, 6., Stroke::new(1.4, ink), StrokeKind::Inside);
+    let top = rect.top() + 2.75;
+    let x = match button {
+        MouseButton::Left => rect.left() + 2.4,
+        MouseButton::Right => rect.right() - 6.4,
+        MouseButton::Middle => {
+            p.line_segment(
+                [rect.center() - vec2(0., 5.), rect.center() - vec2(0., 1.)],
+                Stroke::new(2.2, theme::ACCENT),
             );
-        })
-        .response
+            return;
+        }
+    };
+    p.rect_filled(Rect::from_min_size(pos2(x, top), vec2(4., 5.5)), 2., ink);
 }
 
-fn progress_info(label: &str, value: f64) -> WidgetInfo {
+pub(super) fn progress_info(label: &str, value: f64) -> WidgetInfo {
     let mut info = WidgetInfo::labeled(Role::ProgressIndicator, true, label);
     info.value = Some((value * 100.0).round());
     info
@@ -260,29 +334,16 @@ fn progress_info(label: &str, value: f64) -> WidgetInfo {
 
 const BAR_MIN_WIDTH: f32 = 40.0;
 
-fn segmented_track(p: &eframe::egui::Painter, rect: Rect, start: f64, end: f64, color: Color32) {
-    p.rect_filled(rect, 0.0, theme::BACKGROUND);
-    p.rect_stroke(
-        rect,
-        0.0,
-        Stroke::new(1.0_f32, theme::BORDER),
-        StrokeKind::Inside,
-    );
-    let r = rect.shrink(3.0);
-    let count = ((r.width() / 10.0) as usize).clamp(4, 24);
-    let gap = 2.0;
-    let width = (r.width() - (count - 1) as f32 * gap) / count as f32;
-    let a = r.left() + r.width() * start.clamp(0.0, 1.0) as f32;
-    let b = r.left() + r.width() * end.clamp(0.0, 1.0) as f32;
-    for i in 0..count {
-        let left = r.left() + i as f32 * (width + gap);
-        let cell = Rect::from_min_size(pos2(left, r.top()), vec2(width, r.height()));
-        p.rect_filled(cell, 0.0, theme::ELEVATED);
-        let lo = left.max(a);
-        let hi = cell.right().min(b);
-        if hi > lo {
-            p.rect_filled(Rect::from_x_y_ranges(lo..=hi, r.y_range()), 0.0, color);
-        }
+fn track(p: &eframe::egui::Painter, rect: Rect, start: f64, end: f64, color: Color32) {
+    let r = rect.shrink(3.);
+    p.rect_filled(r, 6., theme::BORDER);
+    let x = |v: f64| r.left() + r.width() * v.clamp(0., 1.) as f32;
+    if end > start {
+        p.rect_filled(
+            Rect::from_x_y_ranges(x(start)..=x(end), r.y_range()),
+            6.,
+            color,
+        );
     }
 }
 
@@ -292,7 +353,7 @@ pub fn bar(ui: &mut Ui, label: &str, value: f64, marker: Option<f64>, color: Col
         Sense::hover(),
     );
     let r = resp.rect;
-    segmented_track(&p, r, 0.0, value, color);
+    track(&p, r, 0.0, value, color);
     if let Some(m) = marker {
         let inner = r.shrink(3.0);
         let x = inner.left() + inner.width() * m.clamp(0.0, 1.0) as f32;
@@ -322,7 +383,7 @@ pub fn steering_bar(
     let half = inner.width() * 0.5;
     let x_at = |v: f64| cx + half * v.clamp(-1.0, 1.0) as f32;
     let end = (out.clamp(-1.0, 1.0) + 1.0) * 0.5;
-    segmented_track(&p, r, end.min(0.5), end.max(0.5), color);
+    track(&p, r, end.min(0.5), end.max(0.5), color);
     if deadzone > 0.0 {
         let band = Rect::from_x_y_ranges(x_at(-deadzone)..=x_at(deadzone), inner.y_range());
         p.rect_stroke(
@@ -355,4 +416,39 @@ pub fn key_text(s: &Strings, vk: i32) -> String {
 
 pub fn output_name(s: &Strings, cfg: &Config) -> String {
     fill(s.chip_vjoy, &[("id", &cfg.vjoy_device_id.to_string())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::{Context, Event, Key, Modifiers, RawInput};
+
+    #[test]
+    fn switch_accepts_keyboard_activation_and_reports_the_change() {
+        let ctx = Context::default();
+        let mut value = false;
+        for press in [false, true] {
+            let mut input = RawInput::default();
+            if press {
+                input.events.push(Event::Key {
+                    key: Key::Space,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            let mut changed = false;
+            let mut frame = ctx.run_ui(input, |ui| {
+                let response = toggle(ui, &mut value, "Switch");
+                if !press {
+                    response.request_focus();
+                }
+                changed |= response.changed();
+            });
+            frame.textures_delta.clear();
+            assert_eq!(changed, press);
+            assert_eq!(value, press);
+        }
+    }
 }

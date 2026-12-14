@@ -4,31 +4,34 @@ use eframe::egui::gui_zoom::kb_shortcuts;
 use eframe::egui::style::HandleShape;
 use eframe::egui::{
     Button, Color32, Context, CornerRadius, FontId, Frame, KeyboardShortcut, Margin, Response,
-    RichText, Stroke, Style, TextStyle, Theme, Ui, Vec2, Visuals, pos2, vec2,
+    RichText, Stroke, Style, TextStyle, Theme, Ui, Vec2, Visuals, vec2,
 };
 use mousedrive::config::{Config, UI_ZOOM_RANGE};
-use mousedrive::status::{AppStatus, status_rgb};
+use mousedrive::status::AppStatus;
 
-pub const ACCENT: Color32 = Color32::from_rgb(255, 40, 0);
-pub const PRIMARY: Color32 = Color32::from_rgb(197, 30, 22);
-pub const BACKGROUND: Color32 = Color32::from_rgb(12, 13, 13);
-pub const SURFACE: Color32 = Color32::from_rgb(21, 22, 22);
-pub const ELEVATED: Color32 = Color32::from_rgb(33, 33, 32);
-pub const BORDER: Color32 = Color32::from_rgb(65, 62, 58);
-pub const TEXT: Color32 = Color32::from_rgb(244, 237, 225);
-pub const MUTED: Color32 = Color32::from_rgb(193, 185, 173);
-pub const SELECTED: Color32 = Color32::from_rgb(102, 18, 14);
-pub const WARN: Color32 = Color32::from_rgb(0xE6, 0x9F, 0x00);
+pub const ACCENT: Color32 = Color32::from_rgb(255, 143, 81);
+pub const PRIMARY: Color32 = ACCENT;
+pub const BACKGROUND: Color32 = Color32::from_rgb(13, 16, 21);
+pub const RAIL: Color32 = Color32::from_rgb(18, 22, 29);
+pub const SURFACE: Color32 = Color32::from_rgb(24, 29, 38);
+pub const ELEVATED: Color32 = Color32::from_rgb(38, 46, 59);
+pub const BORDER: Color32 = Color32::from_rgb(47, 56, 70);
+pub const TEXT: Color32 = Color32::from_rgb(241, 245, 250);
+pub const MUTED: Color32 = Color32::from_rgb(169, 182, 201);
+pub const SELECTED: Color32 = Color32::from_rgb(57, 39, 32);
+pub const WARN: Color32 = Color32::from_rgb(255, 196, 106);
+pub const MINT: Color32 = Color32::from_rgb(80, 220, 174);
+pub const CORAL: Color32 = Color32::from_rgb(255, 114, 130);
+pub const SKY: Color32 = Color32::from_rgb(122, 191, 255);
 
 const STROKE_WIDTH: f32 = 1.0;
-const CORNER: u8 = 2;
-const WINDOW_CORNER: u8 = 3;
-const HANDLE_ASPECT: f32 = 0.38;
-const ITEM_GAP: f32 = 10.0;
-const BUTTON_PADDING: Vec2 = vec2(12.0, 8.0);
-const INTERACT_SIZE: f32 = 36.0;
+const CORNER: u8 = 8;
+const WINDOW_CORNER: u8 = 12;
+const ITEM_GAP: f32 = 8.0;
+const BUTTON_PADDING: Vec2 = vec2(13.0, 7.0);
+const INTERACT_SIZE: f32 = 34.0;
 const SLIDER_WIDTH: f32 = 180.0;
-const SLIDER_RAIL: f32 = 7.0;
+const SLIDER_RAIL: f32 = 5.0;
 const TEXT_SIZES: [(TextStyle, f32); 4] = [
     (TextStyle::Body, 15.0),
     (TextStyle::Button, 14.0),
@@ -69,21 +72,26 @@ impl Palette {
                 Color32::from_rgb(0xD5, 0x5E, 0x00),
             )
         } else {
-            (TEXT, ACCENT)
+            (MINT, CORAL)
         };
         Self {
             accent: ACCENT,
             throttle,
             brake,
-            ok: TEXT,
-            update: PRIMARY,
+            ok: MINT,
+            update: SKY,
         }
     }
 }
 
 pub fn status_color(status: AppStatus) -> Color32 {
-    let [r, g, b] = status_rgb(status);
-    Color32::from_rgb(r, g, b)
+    match status {
+        AppStatus::Active => MINT,
+        AppStatus::Lost => CORAL,
+        AppStatus::Binding => SKY,
+        AppStatus::Paused => MUTED,
+        _ => WARN,
+    }
 }
 
 pub fn apply(ctx: &Context, zoom: f64) {
@@ -127,14 +135,14 @@ fn visuals() -> Visuals {
     v.window_stroke = line(BORDER);
     v.window_corner_radius = CornerRadius::same(WINDOW_CORNER);
     v.menu_corner_radius = CornerRadius::same(CORNER);
-    v.selection.bg_fill = SELECTED;
+    v.selection.bg_fill = Color32::from_rgb(130, 61, 31);
+    v.hyperlink_color = ACCENT;
     v.selection.stroke.color = TEXT;
     v.slider_trailing_fill = true;
-    v.handle_shape = HandleShape::Rect {
-        aspect_ratio: HANDLE_ASPECT,
-    };
+    v.interact_cursor = Some(eframe::egui::CursorIcon::PointingHand);
+    v.handle_shape = HandleShape::Circle;
     v.warn_fg_color = WARN;
-    v.error_fg_color = ACCENT;
+    v.error_fg_color = CORAL;
     let w = &mut v.widgets;
     for widget in [
         &mut w.noninteractive,
@@ -149,14 +157,14 @@ fn visuals() -> Visuals {
     w.noninteractive.fg_stroke = line(TEXT);
     w.inactive.bg_fill = ELEVATED;
     w.inactive.weak_bg_fill = ELEVATED;
-    w.inactive.bg_stroke = line(BORDER);
+    w.inactive.bg_stroke = line(Color32::from_rgb(57, 69, 86));
     w.inactive.fg_stroke = line(TEXT);
-    w.hovered.bg_fill = SELECTED;
-    w.hovered.weak_bg_fill = SELECTED;
+    w.hovered.bg_fill = Color32::from_rgb(55, 65, 81);
+    w.hovered.weak_bg_fill = Color32::from_rgb(55, 65, 81);
     w.hovered.bg_stroke = line(ACCENT);
     w.hovered.fg_stroke = line(TEXT);
-    w.active.bg_fill = PRIMARY;
-    w.active.weak_bg_fill = PRIMARY;
+    w.active.bg_fill = SELECTED;
+    w.active.weak_bg_fill = SELECTED;
     w.active.bg_stroke = line(ACCENT);
     w.active.fg_stroke = line(TEXT);
     v
@@ -181,55 +189,29 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let result = Frame::new()
         .fill(SURFACE)
         .stroke(Stroke::new(1.0_f32, BORDER))
-        .corner_radius(2.0)
+        .corner_radius(12.0)
         .inner_margin(Margin::same(16))
         .show(ui, |ui| {
             ui.set_width((width - 34.0).max(0.0));
             add(ui)
         });
-    let r = result.response.rect;
-    ui.painter().line_segment(
-        [
-            pos2(r.left() + 1.0, r.top()),
-            pos2(r.left() + 45.0, r.top()),
-        ],
-        Stroke::new(2.0_f32, ACCENT),
-    );
     result.inner
-}
-
-pub fn nav_button(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Response {
-    let response = ui.add_sized(
-        [width, 40.0],
-        Button::new(RichText::new(label).strong()).selected(selected),
-    );
-    if selected {
-        let r = response.rect;
-        ui.painter().line_segment(
-            [
-                pos2(r.left() + 1.0, r.top() + 1.0),
-                pos2(r.left() + 1.0, r.bottom() - 1.0),
-            ],
-            Stroke::new(3.0_f32, ACCENT),
-        );
-    }
-    response
 }
 
 pub fn primary_button(ui: &mut Ui, label: impl Into<String>) -> Response {
     ui.add(
-        Button::new(RichText::new(label.into()).strong().color(TEXT))
-            .fill(PRIMARY)
+        Button::new(RichText::new(label.into()).strong().color(BACKGROUND))
+            .fill(if ui.is_enabled() { PRIMARY } else { MUTED })
             .stroke(Stroke::new(1.0_f32, ACCENT)),
     )
 }
 
 pub fn heading(ui: &mut Ui, title: &str) {
-    ui.label(RichText::new(title).size(26.0).strong().color(TEXT));
+    ui.label(RichText::new(title).size(28.0).strong().color(TEXT));
 }
 
 pub fn hint(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(MUTED));
+    ui.label(RichText::new(text).size(14.).color(MUTED));
 }
 
 fn channel(c: u8) -> f64 {

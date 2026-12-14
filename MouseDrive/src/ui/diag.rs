@@ -198,15 +198,33 @@ impl DiagUi {
     ) {
         let warn = ui.visuals().warn_fg_color;
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(footer_line(snap, cfg, cx.s, cx.lang))
-                    .small()
-                    .color(theme::MUTED),
-            );
+            if ui.available_width() > 438. || self.open {
+                super::status_bar::chips(ui, cx, snap, cfg);
+                ui.add_space(6.);
+                ui.separator();
+                ui.add_space(6.);
+                ui.label(
+                    RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                        .small()
+                        .color(theme::MUTED),
+                );
+            }
             if let Some(issues) = footer_issues(snap, cx.s) {
                 ui.label(RichText::new(issues).small().color(warn));
             }
-            ui.toggle_value(&mut self.open, cx.s.system_details);
+            if ui.available_width() >= 190. && !self.open {
+                ui.with_layout(
+                    eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
+                    |ui| {
+                        ui.toggle_value(
+                            &mut self.open,
+                            RichText::new(cx.s.system_details).size(13.),
+                        );
+                    },
+                );
+            } else {
+                ui.toggle_value(&mut self.open, RichText::new(cx.s.system_details).size(13.));
+            }
             if self.open && ui.small_button(cx.s.btn_copy_diag).clicked() {
                 ui.ctx()
                     .copy_text(format_report(&report_info(snap, setup, cfg)));
@@ -223,6 +241,7 @@ impl DiagUi {
             ui.label(RichText::new(format!("⚠ {w}")).small().color(warn));
         }
         if self.open {
+            ui.label(RichText::new(footer_line(snap, cfg, cx.s, cx.lang)).small());
             ui.label(RichText::new(summary_line(snap, cx.s, cx.lang)).small());
             for line in detail_lines(snap, cx.s, cx.lang) {
                 ui.label(RichText::new(line).small());

@@ -45,7 +45,10 @@ pub fn show(ctx: &Context, cx: &Cx, open: &mut bool, snap: &Snapshot, shared: &S
             ui.horizontal_wrapped(|ui| {
                 for target in BindTarget::ALL {
                     let button = Button::new(cx.s.bind_targets[target_index(target)]);
-                    if ui.add_enabled(!busy, button).clicked() {
+                    if ui
+                        .add_enabled(!busy && super::setup::can_bind(snap), button)
+                        .clicked()
+                    {
                         shared.send(Command::StartBind(target));
                     }
                 }
@@ -63,4 +66,7 @@ pub fn show(ctx: &Context, cx: &Cx, open: &mut bool, snap: &Snapshot, shared: &S
                 shared.send(Command::CancelBind);
             }
         });
+    if !*open {
+        shared.send(Command::CancelBind);
+    }
 }

@@ -7,10 +7,9 @@ use mousedrive::control::{SetupInfo, Snapshot};
 use mousedrive::input::{self, DeviceFilter, MovedMouse};
 use mousedrive::status::{AppStatus, Connection, Health, SessionState};
 
-use super::logo;
 use super::setup::owner_label;
 use super::theme::{self, status_color};
-use super::widgets::{Cx, chip, key_text, output_name, pill};
+use super::widgets::{Cx, chip, key_text, output_name, status_badge};
 use crate::lang::{Lang, Strings, fill};
 
 const STALL_INTERVALS: f64 = 5.0;
@@ -201,7 +200,41 @@ pub fn detail(snap: &Snapshot, setup: &SetupInfo, cfg: &Config, s: &Strings, lan
     }
 }
 
-pub fn show(
+pub fn controls(
+    ui: &mut Ui,
+    cx: &Cx,
+    snap: &Snapshot,
+    cfg: &Config,
+    on_setup: bool,
+) -> Option<Action> {
+    let status = snap.status;
+    let action = action_for_snapshot(snap);
+    let key = key_text(cx.s, cfg.capture_toggle_key);
+    let mut clicked = None;
+    let badge = status_badge(ui, cx.s.status_labels[status.index()], status_color(status));
+    if status == AppStatus::Active {
+        ui.ctx().accesskit_node_builder(badge.id, |node| {
+            node.set_live(Live::Polite);
+            node.set_label(cx.s.det_active);
+        });
+        badge.on_hover_text(cx.s.det_active);
+    }
+    if on_setup && action == Action::OpenSetup {
+        return None;
+    }
+    let label = action_label(action, cx.s, &key);
+    let response =
+        if action == Action::Start || action == Action::OpenSetup || action == Action::Reconnect {
+            theme::primary_button(ui, label)
+        } else {
+            ui.button(RichText::new(label).strong())
+        };
+    if response.clicked() {
+        clicked = Some(action);
+    }
+    clicked
+}
+pub fn alerts(
     ui: &mut Ui,
     cx: &Cx,
     snap: &Snapshot,
@@ -211,39 +244,17 @@ pub fn show(
     hints: &InputHints,
 ) -> Option<Action> {
     let status = snap.status;
-    let action = action_for_snapshot(snap);
     let key = key_text(cx.s, cfg.capture_toggle_key);
     let mut clicked = None;
-    ui.horizontal_wrapped(|ui| {
-        logo::lockup(ui, theme::SURFACE);
-        ui.label(
-            RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                .small()
-                .color(theme::MUTED),
-        );
-        ui.add_space(10.0);
-        pill(ui, cx.s.status_labels[status.index()], status_color(status));
-        let label = action_label(action, cx.s, &key);
-        let response = if action == Action::Start
-            || action == Action::OpenSetup
-            || action == Action::Reconnect
-        {
-            theme::primary_button(ui, label)
-        } else {
-            ui.button(RichText::new(label).strong())
-        };
-        if response.clicked() {
-            clicked = Some(action);
-        }
-        chips(ui, cx, snap, cfg);
-    });
     let warn = ui.visuals().warn_fg_color;
-    let (text, color) = if stalled {
-        (cx.s.det_loop_stalled.to_string(), warn)
-    } else {
-        (detail(snap, setup, cfg, cx.s, cx.lang), theme::MUTED)
-    };
-    detail_label(ui, &text, color, live_level(status, stalled));
+    if stalled || status != AppStatus::Active {
+        let (text, color) = if stalled {
+            (cx.s.det_loop_stalled.to_string(), warn)
+        } else {
+            (detail(snap, setup, cfg, cx.s, cx.lang), theme::MUTED)
+        };
+        detail_label(ui, &text, color, live_level(status, stalled));
+    }
     if let Some(text) = input_lost_hint(snap, cx.s) {
         ui.label(RichText::new(text).color(warn));
     }
@@ -268,14 +279,17 @@ fn input_lost_hint<'a>(snap: &Snapshot, s: &'a Strings) -> Option<&'a str> {
     (snap.drops_since_center > 0).then_some(s.det_input_lost)
 }
 
-fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
-    if snap.mouse_hz > 0.0 {
-        let hz = cx.lang.num(snap.mouse_hz, 0);
-        chip(ui, &fill(cx.s.chip_mouse_hz, &[("hz", &hz)]), None);
-    }
+pub(super) fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     let dot = match snap.connection {
         Connection::Connected => cx.pal.ok,
         _ => status_color(snap.status),
     };
     chip(ui, &output_name(cx.s, cfg), Some(dot));
+    if snap.mouse_hz > 0.0 {
+        ui.add_space(6.);
+        ui.separator();
+        ui.add_space(6.);
+        let hz = cx.lang.num(snap.mouse_hz, 0);
+        chip(ui, &fill(cx.s.chip_mouse_hz, &[("hz", &hz)]), None);
+    }
 }
