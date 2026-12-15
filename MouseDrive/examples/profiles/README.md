@@ -8,6 +8,7 @@ pedal settings and leave the shared mouse settings and steering speed limit alon
 | Profile | Steering |
 | --- | --- |
 | [Adaptive-Expo](Adaptive-Expo.toml) | Self-centering, Expo with a 25% linear component, then Adaptive |
+| [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
 | [Custom-EMA](Custom-EMA.toml) | A symmetric custom response followed by 13.9 ms exponential smoothing |
 
 ## How layers work
@@ -18,6 +19,10 @@ without a `[steering_layers]` table continue to use the preset alone.
 
 - `self_center = true` adds the spring before deadzone and response shaping.
 - `expo = true` adds the existing Expo response before filtering.
+- `countersteer = true` temporarily reduces smoothing in Smoothed or Adaptive
+  mode when a fast mouse movement opposes the current output and moves the
+  target back toward or across center. It defaults to off. The existing
+  output rate limit still applies.
 - `[steering_layers.curve]` uses the pedal curve format. Each point gives
   input magnitude and output magnitude relative to the steering ceiling.
   Mode 0 connects the points with lines. Mode 1 uses smooth interpolation.

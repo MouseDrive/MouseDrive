@@ -42,6 +42,7 @@ pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<f64> = 0.75..=2.0;
 pub struct SteeringLayers {
     pub self_center: bool,
     pub expo: bool,
+    pub countersteer: bool,
     pub curve: Curve,
 }
 

@@ -1,6 +1,8 @@
 use super::*;
 
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
+const ADAPTIVE_EXPO_KONTRA: &str =
+    include_str!("../../examples/profiles/Adaptive-Expo-Kontra.toml");
 const CUSTOM_EMA: &str = include_str!("../../examples/profiles/Custom-EMA.toml");
 
 #[test]
@@ -11,7 +13,7 @@ fn profile_layers_are_optional_and_round_trip_in_profiles_and_config() {
         assert_eq!(t.steering_layers, Default::default());
         assert_eq!(t.steering_mode, mode.to_i32());
     }
-    for profile in [ADAPTIVE_EXPO, CUSTOM_EMA] {
+    for profile in [ADAPTIVE_EXPO, ADAPTIVE_EXPO_KONTRA, CUSTOM_EMA] {
         let mut t = Tuning::from_toml_str(profile, 4.0).unwrap();
         assert!(t.validate().is_empty());
         assert_ne!(t.steering_layers, Default::default());
@@ -301,4 +303,239 @@ fn recenter_clears_pending_travel_and_pedals_follow_the_final_output() {
     c.steering_max_rate_pct_s = 0.0;
     tick(&mut s, &c, -5461, false, 4.0);
     close(s.steering_output(), -1.0);
+}
+
+fn steering_at_rest(c: &Config, dx: i64) -> MouseDriveState {
+    let mut s = MouseDriveState::new();
+    tick(&mut s, c, 0, false, 4.0);
+    tick(&mut s, c, dx, false, 4.0);
+    for _ in 0..249 {
+        tick(&mut s, c, 0, false, 4.0);
+    }
+    s
+}
+
+// Start at approximately 25% steering, then give a single opposite input.
+// Times include the first sample containing the reversal.
+fn correction_times(c: &Config, sign: i64, dt: i32) -> (i32, i32) {
+    let mut s = steering_at_rest(c, sign * 1365);
+    let before = s.steering_output().abs();
+    let mut crossing = None;
+    for i in 1..=200 {
+        tick(
+            &mut s,
+            c,
+            if i == 1 { -sign * 2730 } else { 0 },
+            false,
+            dt.into(),
+        );
+        let position = s.steering_output() * sign as f64;
+        if position <= 0.0 {
+            crossing.get_or_insert(i * dt);
+        }
+        if position <= -0.8 * before {
+            return (crossing.unwrap(), i * dt);
+        }
+    }
+    panic!("target was not reached");
+}
+
+#[test]
+fn countersteer_response_times() {
+    for mode in [SteeringMode::Filtered, SteeringMode::Adaptive] {
+        let mut base = Config::default();
+        base.tuning.steering_mode = mode.to_i32();
+        let mut fast = base.clone();
+        fast.tuning.steering_layers.countersteer = true;
+        for dt in [1, 2, 4, 8, 10, 20] {
+            let normal = correction_times(&base, 1, dt);
+            let corrected = correction_times(&fast, 1, dt);
+            println!("{mode:?} {dt} ms | center, 90% | {normal:?} -> {corrected:?}");
+            assert_eq!(corrected, correction_times(&fast, -1, dt));
+            // Coarse sampling can put both threshold crossings in the same tick.
+            assert!(corrected.0 <= normal.0 && corrected.1 <= normal.1);
+            if dt == 4 {
+                assert_eq!(corrected, (4, 12));
+                assert!(corrected.0 < normal.0 && corrected.1 < normal.1);
+            }
+        }
+    }
+}
+
+#[test]
+fn countersteer_profile_only_changes_the_optional_flag() {
+    let mut a = Config::from_toml_str(ADAPTIVE_EXPO).unwrap();
+    let b = Config::from_toml_str(ADAPTIVE_EXPO_KONTRA).unwrap();
+    assert!(!a.tuning.steering_layers.countersteer);
+    a.tuning.steering_layers.countersteer = true;
+    assert_eq!(a, b);
+}
+
+#[test]
+fn countersteer_profile_reverses_sooner_in_a_continuous_turn() {
+    let base = Config::from_toml_str(ADAPTIVE_EXPO).unwrap();
+    let fast = Config::from_toml_str(ADAPTIVE_EXPO_KONTRA).unwrap();
+    let mut a = MouseDriveState::new();
+    let mut b = MouseDriveState::new();
+    for i in 0..=50 {
+        let dx = if i == 0 { 0 } else { 20 };
+        tick(&mut a, &base, dx, false, 4.0);
+        tick(&mut b, &fast, dx, false, 4.0);
+        close(a.steering_output(), b.steering_output());
+    }
+    let mut crossing = [None; 2];
+    for i in 1..=25 {
+        tick(&mut a, &base, -80, false, 4.0);
+        tick(&mut b, &fast, -80, false, 4.0);
+        close(a.steering, b.steering);
+        for (time, state) in crossing.iter_mut().zip([&a, &b]) {
+            if state.steering_output() <= 0.0 {
+                time.get_or_insert(i * 4);
+            }
+        }
+    }
+    let [normal, corrected] = crossing.map(Option::unwrap);
+    println!("Adaptive-Expo center, 4 ms | {normal} -> {corrected} ms");
+    assert!(corrected < normal);
+}
+
+#[test]
+fn countersteer_does_not_accelerate_a_still_outward_target_or_slow_a_fast_filter() {
+    let mut c = Config::default();
+    c.tuning.steering_mode = SteeringMode::Filtered.to_i32();
+    c.tuning.steering_layers.countersteer = true;
+    let mut s = MouseDriveState::new();
+    tick(&mut s, &c, 1365, false, 4.0);
+    tick(&mut s, &c, -100, false, 4.0);
+    close(s.countersteer_left_ms, 0.0);
+    for tau in [0.0, 2.0, 5.0] {
+        c.tuning.steering_smoothing_ms = tau;
+        let mut fast = steering_at_rest(&c, 1365);
+        let mut normal = fast.clone();
+        tick(&mut fast, &c, -2730, false, 4.0);
+        let mut base = c.clone();
+        base.tuning.steering_layers.countersteer = false;
+        tick(&mut normal, &base, -2730, false, 4.0);
+        close(fast.steering_output(), normal.steering_output());
+    }
+}
+
+#[test]
+fn small_slow_and_outward_inputs_do_not_trigger_countersteer() {
+    for mode in SteeringMode::ALL {
+        let mut c = Config::default();
+        c.tuning.steering_mode = mode.to_i32();
+        c.tuning.steering_layers.self_center = true;
+        let mut fast = c.clone();
+        fast.tuning.steering_layers.countersteer = true;
+        let mut a = MouseDriveState::new();
+        let mut b = MouseDriveState::new();
+        for (dx, ms) in [
+            (0, 4.0),
+            (50, 4.0),
+            (-50, 4.0),
+            (1365, 4.0),
+            (0, 50.0),
+            (0, 50.0),
+            (-1, 1.0),
+            (-40, 20.0),
+            (100, 4.0),
+            (0, 4.0),
+        ] {
+            tick(&mut a, &c, dx, false, ms);
+            tick(&mut b, &fast, dx, false, ms);
+            close(a.steering_output(), b.steering_output());
+            close(b.countersteer_left_ms, 0.0);
+        }
+    }
+}
+
+#[test]
+fn countersteer_window_expires_and_cancels_on_new_input_or_reset() {
+    let mut c = Config::default();
+    c.tuning.steering_mode = SteeringMode::Filtered.to_i32();
+    c.tuning.steering_layers.countersteer = true;
+    let mut s = steering_at_rest(&c, 1365);
+    let before = s.steering_output();
+    tick(&mut s, &c, -1365, false, 4.0);
+    close(s.countersteer_left_ms, 16.0);
+    let mut changed = s.clone();
+    tick(&mut changed, &c, 50, false, 4.0);
+    close(changed.countersteer_left_ms, 0.0);
+    let mut reset = s.clone();
+    reset.reset_steering();
+    close(reset.countersteer_left_ms, 0.0);
+    tick(&mut s, &c, 0, false, 20.0);
+    close(s.countersteer_left_ms, 0.0);
+    close(
+        s.steering_output(),
+        before * (-20.0_f64 / 5.0 - 4.0 / 13.9).exp(),
+    );
+}
+
+#[test]
+fn countersteer_respects_output_limit_and_does_not_change_the_goal() {
+    for mode in SteeringMode::ALL {
+        let mut c = Config {
+            steering_max_rate_pct_s: 100.0,
+            ..Config::default()
+        };
+        c.tuning.steering_mode = mode.to_i32();
+        c.tuning.steering_layers.countersteer = true;
+        let mut s = steering_at_rest(&c, 1365);
+        let previous = s.steering_output();
+        let mut normal = s.clone();
+        tick(&mut s, &c, -2730, false, 4.0);
+        c.tuning.steering_layers.countersteer = false;
+        tick(&mut normal, &c, -2730, false, 4.0);
+        close(s.steering, normal.steering);
+        close(previous - s.steering_output(), 0.004);
+        if !matches!(mode, SteeringMode::Filtered | SteeringMode::Adaptive) {
+            close(s.countersteer_left_ms, 0.0);
+        }
+    }
+}
+
+#[test]
+fn countersteer_keeps_both_filters_bounded_during_repeated_reversals() {
+    for profile in [ADAPTIVE_EXPO_KONTRA, CUSTOM_EMA] {
+        let mut c = Config::from_toml_str(profile).unwrap();
+        c.tuning.steering_layers.countersteer = true;
+        c.steering_max_rate_pct_s = 300.0;
+        let mut s = MouseDriveState::new();
+        let mut active = 0;
+        for i in 0..25_000 {
+            let dt = [1.0, 3.99, 4.01, 8.0, 16.0, 20.0, 80.0][i % 7];
+            let dx = match i % 40 {
+                0 => 2730,
+                10 => -5460,
+                20 => 2730,
+                _ => 0,
+            };
+            let old = s.steering_output();
+            tick(&mut s, &c, dx, false, dt);
+            assert!(!s.repair_non_finite());
+            assert!(s.steering_output().abs() <= 1.0);
+            assert!((s.steering_output() - old).abs() <= 0.003 * dt.min(MAX_TICK_DT_MS) + 1e-12);
+            if s.countersteer_left_ms > 0.0 {
+                active += 1;
+            }
+        }
+        assert!(active > 0);
+    }
+}
+
+#[test]
+fn countersteer_toggle_clears_the_window_without_restarting_the_filter() {
+    let mut c = Config::from_toml_str(ADAPTIVE_EXPO_KONTRA).unwrap();
+    let mut s = steering_at_rest(&c, 2730);
+    tick(&mut s, &c, -2730, false, 4.0);
+    assert!(s.countersteer_left_ms > 0.0);
+    let filter = s.adaptive;
+    let old = c.tuning.clone();
+    c.tuning.steering_layers.countersteer = false;
+    s.reseed_after_config_change(&old, &c.tuning);
+    close(s.countersteer_left_ms, 0.0);
+    assert!(s.mode_blend.is_none());
+    assert_eq!(filter, s.adaptive);
 }

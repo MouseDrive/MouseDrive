@@ -52,6 +52,17 @@ impl OneEuro {
     }
 
     pub fn filter(&mut self, x: f64, dt_s: f64, min_cutoff_hz: f64, beta: f64) -> f64 {
+        self.filter_with_countersteer(x, dt_s, min_cutoff_hz, beta, 0.0)
+    }
+
+    pub(super) fn filter_with_countersteer(
+        &mut self,
+        x: f64,
+        dt_s: f64,
+        min_cutoff_hz: f64,
+        beta: f64,
+        mut fast_s: f64,
+    ) -> f64 {
         if !self.initialized {
             self.seed(x);
             return x;
@@ -63,13 +74,21 @@ impl OneEuro {
         // up. Only the filter advances; the mouse delta is accumulated once.
         let mut remaining = dt_s.min(super::MAX_TICK_DT_MS / 1000.0);
         while remaining > 0.0 {
-            let step = remaining.min(REFERENCE_S);
+            let mut step = remaining.min(REFERENCE_S);
+            if fast_s > 0.0 {
+                step = step.min(fast_s);
+            }
             remaining -= step;
             let derivative_alpha = smoothing_factor(step, DERIVATIVE_CUTOFF_HZ);
             let speed = (x - self.x_hat) / REFERENCE_S;
             self.dx_hat += derivative_alpha * (speed - self.dx_hat);
             let cutoff = min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs();
-            self.x_hat += smoothing_factor(step, cutoff) * (x - self.x_hat);
+            let mut alpha = smoothing_factor(step, cutoff);
+            if fast_s > 0.0 {
+                alpha = alpha.max(ema_alpha(step * 1000.0, super::COUNTERSTEER_TAU_MS));
+                fast_s -= step;
+            }
+            self.x_hat += alpha * (x - self.x_hat);
         }
         self.x_hat
     }

@@ -1,0 +1,12 @@
+# Same settings as Adaptive-Expo, with faster filtering on rapid corrections.
+steering_mode = 4
+steering_expo = 1.5
+steering_expo_linear = 0.25
+steering_spring_strength = 0.15
+steering_adaptive_min_cutoff_hz = 5.0
+steering_adaptive_beta = 5.0
+
+[steering_layers]
+expo = true
+self_center = true
+countersteer = true
