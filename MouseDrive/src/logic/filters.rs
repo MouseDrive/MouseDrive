@@ -1,4 +1,4 @@
-use std::f64::consts::PI;
+use std::f64::consts::TAU;
 
 pub const MAX_SMOOTHING_MS: f64 = 200.0;
 
@@ -23,6 +23,9 @@ pub fn tau_from_legacy_alpha(alpha: f64, interval_ms: f64) -> f64 {
 }
 
 const DERIVATIVE_CUTOFF_HZ: f64 = 1.0;
+// The original adaptive presets were tuned at 250 Hz. Measure the residual
+// against that fixed interval so faster input polling cannot amplify it.
+const REFERENCE_S: f64 = 0.004;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OneEuro {
@@ -53,18 +56,30 @@ impl OneEuro {
             self.seed(x);
             return x;
         }
-        if dt_s <= 0.0 {
+        if !dt_s.is_finite() || dt_s <= 0.0 {
             return self.x_hat;
         }
-        let dx = (x - self.x_hat) / dt_s;
-        self.dx_hat += smoothing_factor(dt_s, DERIVATIVE_CUTOFF_HZ) * (dx - self.dx_hat);
-        let cutoff = min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs();
-        self.x_hat += smoothing_factor(dt_s, cutoff) * (x - self.x_hat);
+        // During a long tick, update the adaptive cutoff as the output catches
+        // up. Only the filter advances; the mouse delta is accumulated once.
+        let mut remaining = dt_s.min(super::MAX_TICK_DT_MS / 1000.0);
+        while remaining > 0.0 {
+            let step = remaining.min(REFERENCE_S);
+            remaining -= step;
+            let derivative_alpha = smoothing_factor(step, DERIVATIVE_CUTOFF_HZ);
+            let speed = (x - self.x_hat) / REFERENCE_S;
+            self.dx_hat += derivative_alpha * (speed - self.dx_hat);
+            let cutoff = min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs();
+            self.x_hat += smoothing_factor(step, cutoff) * (x - self.x_hat);
+        }
         self.x_hat
     }
 }
 
 fn smoothing_factor(dt_s: f64, cutoff_hz: f64) -> f64 {
-    let tau = 1.0 / (2.0 * PI * cutoff_hz);
-    1.0 / (1.0 + tau / dt_s)
+    // Match the legacy pole at 4 ms and scale its decay to fractional steps.
+    let r = TAU * cutoff_hz * REFERENCE_S;
+    if dt_s == REFERENCE_S {
+        return r / (1.0 + r);
+    }
+    -(-r.ln_1p() * (dt_s / REFERENCE_S)).exp_m1()
 }

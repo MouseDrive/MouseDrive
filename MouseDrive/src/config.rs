@@ -36,6 +36,15 @@ pub const DEFAULT_PROFILE: &str = "Default";
 pub const MOUSE_DPI_RANGE: std::ops::RangeInclusive<i32> = 100..=32000;
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<f64> = 0.75..=2.0;
 
+/// Optional profile layers, independent of the five original steering presets.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SteeringLayers {
+    pub self_center: bool,
+    pub expo: bool,
+    pub curve: Curve,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tuning {
@@ -49,6 +58,7 @@ pub struct Tuning {
     pub steering_deadzone: f64,
     pub steering_saturation: f64,
     pub steering_spring_strength: f64,
+    pub steering_layers: SteeringLayers,
 
     pub throttle_cut_enabled: bool,
     pub throttle_curve_exp: f64,
@@ -91,6 +101,7 @@ impl Default for Tuning {
             steering_deadzone: 0.0,
             steering_saturation: 1.0,
             steering_spring_strength: 0.15,
+            steering_layers: SteeringLayers::default(),
 
             throttle_cut_enabled: true,
             throttle_curve_exp: 2.0,
@@ -239,6 +250,9 @@ impl Tuning {
         clamp_f!(self, d, out, steering_deadzone, 0.0, 0.5);
         clamp_f!(self, d, out, steering_saturation, 0.5, 1.0);
         clamp_f!(self, d, out, steering_spring_strength, 0.0, 1.0);
+        if self.steering_layers.curve.validate() > 0 {
+            out.push("steering_layers.curve");
+        }
 
         clamp_f!(self, d, out, throttle_curve_exp, 0.5, 4.0);
         clamp_f!(self, d, out, throttle_min_cut_at_full, 0.3, 0.95);
@@ -249,7 +263,14 @@ impl Tuning {
 
         clamp_f!(self, d, out, brake_max_output, 0.1, 1.0);
         clamp_i!(self, out, brake_fast_apply_ms, 1, 200);
-        clamp_i!(self, out, brake_hold_ms, 100, 3000);
+        // Hold includes the fill phase. Decay must not cut that phase short.
+        clamp_i!(
+            self,
+            out,
+            brake_hold_ms,
+            self.brake_fast_apply_ms.max(100),
+            3000
+        );
         clamp_i!(self, out, brake_release_total_ms, 200, 5000);
         clamp_f!(self, d, out, brake_release_accel_exp, 0.5, 4.0);
         clamp_i!(self, out, brake_fast_release_ms, 10, 500);

@@ -1,0 +1,7 @@
+# Smoothed preset with a symmetric, monotone steering response.
+steering_mode = 2
+steering_smoothing_ms = 13.9
+
+[steering_layers.curve]
+mode = 1
+points = [[0.0, 0.0], [0.25, 0.12], [0.5, 0.35], [1.0, 1.0]]

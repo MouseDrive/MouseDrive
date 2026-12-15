@@ -93,6 +93,8 @@ fn preview_config(tuning: &Tuning) -> Config {
     Config::default().with_tuning(Tuning {
         mouse_sens: 1.0,
         steering_mode: SteeringMode::Linear.to_i32(),
+        // The preview receives the final steering angle, already shaped.
+        steering_layers: Default::default(),
         steering_deadzone: 0.0,
         steering_saturation: 1.0,
         ..tuning.clone()

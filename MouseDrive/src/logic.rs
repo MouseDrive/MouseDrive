@@ -2,6 +2,9 @@
 
 pub mod filters;
 
+#[cfg(test)]
+mod tests;
+
 use crate::config::{Config, Tuning};
 use crate::output::OutputFrame;
 use filters::{OneEuro, ema_alpha};
@@ -144,6 +147,20 @@ pub fn expo_curve(norm: f64, exponent: f64, linear: f64) -> f64 {
     linear * norm + (1.0 - linear) * norm.powf(exponent)
 }
 
+fn steering_response(t: &Tuning, mode: SteeringMode, target: f64, sat_range: f64) -> f64 {
+    let curve = &t.steering_layers.curve;
+    let norm = (target.abs() / sat_range).clamp(0.0, 1.0);
+    // A user-defined response replaces expo; never apply both curves.
+    let shaped = if !curve.is_identity() {
+        curve.eval(norm)
+    } else if mode == SteeringMode::Expo || t.steering_layers.expo {
+        expo_curve(norm, t.steering_expo, t.steering_expo_linear)
+    } else {
+        return target;
+    };
+    target.signum() * shaped * sat_range
+}
+
 fn decay_shape_changed(old: &Tuning, new: &Tuning) -> bool {
     old.brake_posthold_curve != new.brake_posthold_curve
         || old.brake_release_total_ms != new.brake_release_total_ms
@@ -164,7 +181,8 @@ fn apply_deadzone(steering: f64, deadzone: f64, sat_range: f64) -> f64 {
 pub struct MouseDriveState {
     pub steering: f64,
     pub steering_filtered: f64,
-    steering_backlog: f64,
+    ema_position: f64,
+    pending_rate_pct_s: f64,
     adaptive: OneEuro,
     mode_blend: Option<ModeBlend>,
     pub clipped_ticks: u64,
@@ -200,7 +218,8 @@ impl MouseDriveState {
         Self {
             steering: 0.0,
             steering_filtered: 0.0,
-            steering_backlog: 0.0,
+            ema_position: 0.0,
+            pending_rate_pct_s: 0.0,
             adaptive: OneEuro::default(),
             mode_blend: None,
             clipped_ticks: 0,
@@ -246,18 +265,22 @@ impl MouseDriveState {
     pub fn reset_steering(&mut self) {
         self.steering = 0.0;
         self.steering_filtered = 0.0;
-        self.steering_backlog = 0.0;
+        self.ema_position = 0.0;
+        self.pending_rate_pct_s = 0.0;
         self.adaptive.reset();
         self.mode_blend = None;
     }
 
     pub fn repair_non_finite(&mut self) -> bool {
-        let steering_ok =
-            all_finite(&[self.steering, self.steering_filtered, self.steering_backlog])
-                && self.adaptive.is_finite()
-                && self
-                    .mode_blend
-                    .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
+        let steering_ok = all_finite(&[
+            self.steering,
+            self.steering_filtered,
+            self.ema_position,
+            self.pending_rate_pct_s,
+        ]) && self.adaptive.is_finite()
+            && self
+                .mode_blend
+                .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
         if !steering_ok {
             self.reset_steering();
         }
@@ -299,10 +322,9 @@ impl MouseDriveState {
     }
 
     pub fn reseed_after_config_change(&mut self, old: &Tuning, new: &Tuning) {
-        self.reseed_steering_mode(
-            SteeringMode::from_i32(old.steering_mode),
-            SteeringMode::from_i32(new.steering_mode),
-        );
+        if old.steering_mode != new.steering_mode || old.steering_layers != new.steering_layers {
+            self.reseed_steering_mode(SteeringMode::from_i32(new.steering_mode));
+        }
         if old.throttle_rise_curve != new.throttle_rise_curve
             || old.throttle_fall_curve != new.throttle_fall_curve
         {
@@ -317,12 +339,11 @@ impl MouseDriveState {
         }
     }
 
-    fn reseed_steering_mode(&mut self, from: SteeringMode, to: SteeringMode) {
-        if from == to {
-            return;
-        }
+    fn reseed_steering_mode(&mut self, to: SteeringMode) {
         if to == SteeringMode::Adaptive {
             self.adaptive.seed(self.steering_filtered / STEERING_RANGE);
+        } else if to == SteeringMode::Filtered {
+            self.ema_position = self.steering_filtered;
         }
         self.mode_blend = (to != SteeringMode::Filtered).then_some(ModeBlend {
             from: self.steering_filtered,
@@ -373,11 +394,10 @@ impl MouseDriveState {
         let t = &config.tuning;
         let sat_range = STEERING_RANGE * t.steering_saturation.clamp(0.5, 1.0);
         let raw = counts as f64 * config.mouse_dpi_scale * t.mouse_sens;
-        let delta = self.limit_rate(raw, config.steering_max_rate_pct_s, dt_ms, sat_range);
-        self.steering = (self.steering + delta).clamp(-STEERING_RANGE, STEERING_RANGE);
+        self.steering = (self.steering + raw).clamp(-STEERING_RANGE, STEERING_RANGE);
 
         let mode = SteeringMode::from_i32(t.steering_mode);
-        if mode == SteeringMode::SelfCenter {
+        if mode == SteeringMode::SelfCenter || t.steering_layers.self_center {
             let k = t.steering_spring_strength.clamp(0.0, SPRING_STRENGTH_MAX);
             let factor = (1.0 - (-k * (dt_ms / 1000.0)).exp()).clamp(0.0, 1.0);
             self.steering -= self.steering * factor;
@@ -388,26 +408,36 @@ impl MouseDriveState {
 
         self.steering = self.steering.clamp(-sat_range, sat_range);
         let target = apply_deadzone(self.steering, t.steering_deadzone, sat_range);
-        let shaped = self.shape_steering(mode, t, target, sat_range, dt_ms);
-        let blended = self.blend_mode_switch(shaped, dt_ms);
-        self.steering_filtered = blended.clamp(-sat_range, sat_range);
+        let shaped = steering_response(t, mode, target, sat_range);
+        let filtered = self.filter_steering(mode, t, shaped, sat_range, dt_ms);
+        let blended = self.blend_mode_switch(filtered, dt_ms);
+        // Saturation remains a hard ceiling even if lowered while driving.
+        let goal = blended.clamp(-sat_range, sat_range);
+        self.steering_filtered = self
+            .limit_rate(goal, config.steering_max_rate_pct_s, dt_ms)
+            .clamp(-sat_range, sat_range);
     }
 
-    fn limit_rate(&mut self, delta: f64, max_rate_pct_s: f64, dt_ms: f64, sat_range: f64) -> f64 {
-        if max_rate_pct_s <= 0.0 {
-            return delta + std::mem::take(&mut self.steering_backlog);
+    fn limit_rate(&mut self, goal: f64, max_rate_pct_s: f64, dt_ms: f64) -> f64 {
+        // The raw position already includes all counts. If the limit is switched
+        // off mid-turn, finish catching up at the last rate instead of jumping.
+        let rate = if max_rate_pct_s > 0.0 {
+            max_rate_pct_s
+        } else {
+            self.pending_rate_pct_s
+        };
+        if rate <= 0.0 {
+            return goal;
         }
-        let goal = (self.steering + self.steering_backlog + delta).clamp(-sat_range, sat_range);
-        let wanted = goal - self.steering;
-        let max_step = max_rate_pct_s / 100.0 * STEERING_RANGE * dt_ms.max(0.0) / 1000.0;
+        let wanted = goal - self.steering_filtered;
+        let max_step = rate / 100.0 * STEERING_RANGE * dt_ms / 1000.0;
         if wanted.abs() <= max_step {
-            self.steering_backlog = 0.0;
-            return wanted;
+            self.pending_rate_pct_s = 0.0;
+            return goal;
         }
         self.clipped_ticks += 1;
-        let step = wanted.signum() * max_step;
-        self.steering_backlog = wanted - step;
-        step
+        self.pending_rate_pct_s = rate;
+        self.steering_filtered + wanted.signum() * max_step
     }
 
     fn blend_mode_switch(&mut self, shaped: f64, dt_ms: f64) -> f64 {
@@ -423,7 +453,7 @@ impl MouseDriveState {
         blend.from + (shaped - blend.from) * k
     }
 
-    fn shape_steering(
+    fn filter_steering(
         &mut self,
         mode: SteeringMode,
         t: &Tuning,
@@ -432,14 +462,11 @@ impl MouseDriveState {
         dt_ms: f64,
     ) -> f64 {
         match mode {
-            SteeringMode::Expo => {
-                let norm = (target.abs() / sat_range).clamp(0.0, 1.0);
-                let shaped = expo_curve(norm, t.steering_expo, t.steering_expo_linear);
-                target.signum() * shaped * sat_range
-            }
             SteeringMode::Filtered => {
                 let alpha = ema_alpha(dt_ms, t.steering_smoothing_ms);
-                self.steering_filtered + (target - self.steering_filtered) * alpha
+                self.ema_position += (target - self.ema_position) * alpha;
+                self.ema_position = self.ema_position.clamp(-sat_range, sat_range);
+                self.ema_position
             }
             SteeringMode::Adaptive => {
                 let y = self.adaptive.filter(
@@ -450,7 +477,7 @@ impl MouseDriveState {
                 );
                 y * STEERING_RANGE
             }
-            SteeringMode::Linear | SteeringMode::SelfCenter => target,
+            SteeringMode::Linear | SteeringMode::SelfCenter | SteeringMode::Expo => target,
         }
     }
 
@@ -542,6 +569,8 @@ impl MouseDriveState {
         self.brake_posthold_phase = pre;
         let shaped = t.brake_posthold_curve.eval(pre);
         let start = self.brake_post_hold_start_value;
+        // A live edit or uneven tick spacing can end fill below the floor.
+        self.brake_floor = self.brake_floor.min(start);
         let floor = self.brake_floor;
         self.brake = (start - shaped * (start - floor)).max(floor);
     }
@@ -550,6 +579,11 @@ impl MouseDriveState {
         let now = self.clock_ms;
         if matches!(self.brake_state, BrakeState::Press | BrakeState::PostHold) {
             if now - self.brake_press_start_ms < f64::from(t.brake_tap_ms) {
+                self.brake_state = BrakeState::Release;
+            } else if t.brake_after_release_hold_ratio <= 0.0 || self.brake <= 0.0 {
+                // Preserve instant release without blocking pending profiles.
+                self.brake_state = BrakeState::Idle;
+            } else if t.brake_after_release_hold_ms <= 0 {
                 self.brake_state = BrakeState::Release;
             } else {
                 self.brake_state = BrakeState::ReleaseHold;
@@ -560,7 +594,11 @@ impl MouseDriveState {
         }
 
         if self.brake_state == BrakeState::ReleaseHold {
-            if now - self.brake_release_hold_start_ms >= f64::from(t.brake_after_release_hold_ms) {
+            if t.brake_after_release_hold_ratio <= 0.0 {
+                self.brake_state = BrakeState::Idle;
+            } else if now - self.brake_release_hold_start_ms
+                >= f64::from(t.brake_after_release_hold_ms)
+            {
                 self.brake_state = BrakeState::Release;
             } else {
                 self.brake = self.brake_release_hold_value;
