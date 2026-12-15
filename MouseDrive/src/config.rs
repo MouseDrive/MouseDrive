@@ -46,6 +46,14 @@ pub struct SteeringLayers {
     pub curve: Curve,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BrakeTrailMode {
+    #[default]
+    Floor,
+    Limit,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tuning {
@@ -80,6 +88,9 @@ pub struct Tuning {
     pub brake_min_ratio_max: f64,
     pub brake_curve_exp: f64,
     pub brake_trail_enabled: bool,
+    pub brake_trail_mode: BrakeTrailMode,
+    pub brake_trail_limit_at_lock: f64,
+    pub brake_trail_curve: Curve,
     pub brake_after_release_hold_ratio: f64,
     pub brake_after_release_hold_ms: i32,
 
@@ -123,6 +134,9 @@ impl Default for Tuning {
             brake_min_ratio_max: 0.55,
             brake_curve_exp: 2.0,
             brake_trail_enabled: false,
+            brake_trail_mode: BrakeTrailMode::Floor,
+            brake_trail_limit_at_lock: 0.20,
+            brake_trail_curve: Curve::default(),
             brake_after_release_hold_ratio: 0.0,
             brake_after_release_hold_ms: 500,
 
@@ -279,6 +293,8 @@ impl Tuning {
         clamp_f!(self, d, out, brake_min_ratio_base, 0.0, 1.0);
         clamp_f!(self, d, out, brake_min_ratio_max, 0.0, 1.0);
         clamp_f!(self, d, out, brake_curve_exp, 0.5, 4.0);
+        clamp_f!(self, d, out, brake_trail_limit_at_lock, 0.0, 1.0);
+        check_curve!(self, out, brake_trail_curve);
         clamp_f!(self, d, out, brake_after_release_hold_ratio, 0.0, 0.5);
         clamp_i!(self, out, brake_after_release_hold_ms, 0, 3000);
 

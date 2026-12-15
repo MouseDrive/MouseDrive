@@ -1,5 +1,7 @@
 use super::*;
 
+mod trail;
+
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
 const ADAPTIVE_EXPO_KONTRA: &str =
     include_str!("../../examples/profiles/Adaptive-Expo-Kontra.toml");
@@ -13,7 +15,12 @@ fn profile_layers_are_optional_and_round_trip_in_profiles_and_config() {
         assert_eq!(t.steering_layers, Default::default());
         assert_eq!(t.steering_mode, mode.to_i32());
     }
-    for profile in [ADAPTIVE_EXPO, ADAPTIVE_EXPO_KONTRA, CUSTOM_EMA] {
+    for profile in [
+        ADAPTIVE_EXPO,
+        ADAPTIVE_EXPO_KONTRA,
+        CUSTOM_EMA,
+        trail::PROFILE,
+    ] {
         let mut t = Tuning::from_toml_str(profile, 4.0).unwrap();
         assert!(t.validate().is_empty());
         assert_ne!(t.steering_layers, Default::default());

@@ -5,7 +5,7 @@ pub mod filters;
 #[cfg(test)]
 mod tests;
 
-use crate::config::{Config, Tuning};
+use crate::config::{BrakeTrailMode, Config, Tuning};
 use crate::output::OutputFrame;
 use filters::{OneEuro, ema_alpha};
 
@@ -120,11 +120,27 @@ pub fn throttle_cut_factor(t: &Tuning, steer_abs: f64) -> f64 {
 }
 
 pub fn brake_floor(t: &Tuning, steer_abs: f64) -> f64 {
+    brake_bounds(t, steer_abs).0
+}
+
+// Decay floor and pressure ceiling before the global brake output scale.
+fn brake_bounds(t: &Tuning, steer_abs: f64) -> (f64, f64) {
     if !t.brake_trail_enabled {
-        return t.brake_min_ratio_base;
+        return (t.brake_min_ratio_base, 1.0);
     }
-    let shaped = steer_abs.clamp(0.0, 1.0).powf(t.brake_curve_exp);
-    t.brake_min_ratio_base + (t.brake_min_ratio_max - t.brake_min_ratio_base) * shaped
+    let angle = steer_abs.clamp(0.0, 1.0);
+    match t.brake_trail_mode {
+        BrakeTrailMode::Floor => {
+            let shaped = angle.powf(t.brake_curve_exp);
+            let base = t.brake_min_ratio_base;
+            (base + (t.brake_min_ratio_max - base) * shaped, 1.0)
+        }
+        BrakeTrailMode::Limit => {
+            let reduction = t.brake_trail_curve.eval(angle);
+            let limit = 1.0 - (1.0 - t.brake_trail_limit_at_lock) * reduction;
+            (t.brake_min_ratio_base.min(limit), limit)
+        }
+    }
 }
 
 const DEADZONE_MAX_SHARE: f64 = 0.9;
@@ -202,6 +218,7 @@ pub struct MouseDriveState {
     pub brake: f64,
     pub brake_state: BrakeState,
     pub brake_floor: f64,
+    brake_press_limit: f64,
     pub brake_apply_phase: f64,
     pub brake_posthold_phase: f64,
     brake_press_start_ms: f64,
@@ -238,6 +255,7 @@ impl MouseDriveState {
             brake: 0.0,
             brake_state: BrakeState::Idle,
             brake_floor: 0.0,
+            brake_press_limit: 1.0,
             brake_apply_phase: 0.0,
             brake_posthold_phase: 0.0,
             brake_press_start_ms: 0.0,
@@ -301,6 +319,7 @@ impl MouseDriveState {
         let brake_ok = all_finite(&[
             self.brake,
             self.brake_floor,
+            self.brake_press_limit,
             self.brake_apply_phase,
             self.brake_posthold_phase,
             self.brake_post_hold_start_value,
@@ -325,6 +344,7 @@ impl MouseDriveState {
         self.brake = fresh.brake;
         self.brake_state = fresh.brake_state;
         self.brake_floor = fresh.brake_floor;
+        self.brake_press_limit = fresh.brake_press_limit;
         self.brake_apply_phase = fresh.brake_apply_phase;
         self.brake_posthold_phase = fresh.brake_posthold_phase;
         self.brake_post_hold_start_value = fresh.brake_post_hold_start_value;
@@ -585,10 +605,17 @@ impl MouseDriveState {
     }
 
     fn update_brake(&mut self, t: &Tuning, pressed: bool, dt_ms: f64) {
-        self.brake_floor = brake_floor(t, self.steering_abs());
+        let (floor, limit) = brake_bounds(t, self.steering_abs());
         if pressed {
+            // Unwinding the wheel must not reapply pressure during a press.
+            // Clamp the actual state so a tap or release hold starts here too.
+            self.brake_press_limit = self.brake_press_limit.min(limit);
+            self.brake_floor = floor.min(self.brake_press_limit);
             self.brake_pressed_tick(t, dt_ms);
+            self.brake = self.brake.min(self.brake_press_limit);
         } else {
+            self.brake_press_limit = 1.0;
+            self.brake_floor = floor;
             self.brake_released_tick(t, dt_ms);
         }
         self.brake = self.brake.clamp(0.0, 1.0);

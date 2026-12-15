@@ -1,14 +1,15 @@
-# Steering profiles
+# Driving profiles
 
 These profiles use the new steering layers in the local build. Copy a TOML file
 under a new name into the application's `profiles` folder and select it in
-MouseDrive. Keep the original profile for comparison. The examples use default
-pedal settings and leave the shared mouse settings and steering speed limit alone.
+MouseDrive. Keep the original profile for comparison. The examples leave the
+shared mouse settings and steering speed limit alone.
 
-| Profile | Steering |
+| Profile | Behavior |
 | --- | --- |
 | [Adaptive-Expo](Adaptive-Expo.toml) | Self-centering, Expo with a 25% linear component, then Adaptive |
 | [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
+| [Adaptive-Expo-Kontra-Trail](Adaptive-Expo-Kontra-Trail.toml) | Same steering and throttle as Adaptive-Expo-Kontra with a steering-dependent brake ceiling |
 | [Custom-EMA](Custom-EMA.toml) | A symmetric custom response followed by 13.9 ms exponential smoothing |
 
 ## How layers work
@@ -38,3 +39,17 @@ The steering page controls the original preset. Extra layers are profile-only
 and survive changes to the preset and resets of that page. To remove them,
 load an unmodified profile or remove both steering layer tables from the TOML
 file while the application is closed.
+
+## Trail braking
+
+With `brake_trail_enabled = true`, the default `brake_trail_mode = "floor"`
+keeps the original steering-dependent decay floor. The Trail example uses
+`brake_trail_mode = "limit"`. Turning the wheel lowers the brake ceiling,
+using the final steering output. The lowest ceiling remains in effect until
+the button is released. Press again to request more brake after unwinding.
+
+`brake_trail_limit_at_lock` is the fraction left at full lock before the global
+brake scale. Points in `[brake_trail_curve]` map absolute steering to the
+fraction of the available reduction. The example leaves 55% at half lock
+and 20% at full lock. Omitting the curve gives a linear reduction. The brake
+preview assumes a fixed angle and cannot show the history of a live turn.
