@@ -7,9 +7,11 @@ shared mouse settings and steering speed limit alone.
 
 | Profile | Behavior |
 | --- | --- |
+| [Linear-Damping](Linear-Damping.toml) | Default linear steering with a 16 ms critically damped response |
 | [Adaptive-Expo](Adaptive-Expo.toml) | Self-centering, Expo with a 25% linear component, then Adaptive |
 | [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
 | [Adaptive-Expo-Kontra-Trail](Adaptive-Expo-Kontra-Trail.toml) | Same steering and throttle as Adaptive-Expo-Kontra with a steering-dependent brake ceiling |
+| [Adaptive-Expo-Kontra-Trail-Damping](Adaptive-Expo-Kontra-Trail-Damping.toml) | Same settings as Adaptive-Expo-Kontra-Trail plus 8 ms of damping |
 | [Custom-EMA](Custom-EMA.toml) | A symmetric custom response followed by 13.9 ms exponential smoothing |
 
 ## How layers work
@@ -20,6 +22,11 @@ without a `[steering_layers]` table continue to use the preset alone.
 
 - `self_center = true` adds the spring before deadzone and response shaping.
 - `expo = true` adds the existing Expo response before filtering.
+- `damping_ms` sets the time for the damping stage to cover 90% of a step
+  from rest. Use an integer from 1 to 200, or 0 to bypass it (the default).
+  Damping follows response shaping, filtering and mode blending. It uses the
+  last output as its starting position and cannot override the speed limit.
+  Combining it with another filter can delay quick corrections.
 - `countersteer = true` temporarily reduces smoothing in Smoothed or Adaptive
   mode when a fast mouse movement opposes the current output and moves the
   target back toward or across center. It defaults to off. The existing

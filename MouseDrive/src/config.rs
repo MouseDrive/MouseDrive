@@ -43,6 +43,8 @@ pub struct SteeringLayers {
     pub self_center: bool,
     pub expo: bool,
     pub countersteer: bool,
+    /// Time to 90% of a stationary target from rest. Zero bypasses damping.
+    pub damping_ms: i32,
     pub curve: Curve,
 }
 
@@ -265,6 +267,10 @@ impl Tuning {
         clamp_f!(self, d, out, steering_deadzone, 0.0, 0.5);
         clamp_f!(self, d, out, steering_saturation, 0.5, 1.0);
         clamp_f!(self, d, out, steering_spring_strength, 0.0, 1.0);
+        if !(0..=200).contains(&self.steering_layers.damping_ms) {
+            self.steering_layers.damping_ms = self.steering_layers.damping_ms.clamp(0, 200);
+            out.push("steering_layers.damping_ms");
+        }
         if self.steering_layers.curve.validate() > 0 {
             out.push("steering_layers.curve");
         }

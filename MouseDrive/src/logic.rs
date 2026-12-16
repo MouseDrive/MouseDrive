@@ -7,7 +7,7 @@ mod tests;
 
 use crate::config::{BrakeTrailMode, Config, Tuning};
 use crate::output::OutputFrame;
-use filters::{OneEuro, ema_alpha};
+use filters::{OneEuro, SteeringDamper, ema_alpha};
 
 pub const STEERING_RANGE: f64 = 16383.0;
 
@@ -207,6 +207,7 @@ pub struct MouseDriveState {
     countersteer_left_ms: f64,
     pending_rate_pct_s: f64,
     adaptive: OneEuro,
+    damper: SteeringDamper,
     mode_blend: Option<ModeBlend>,
     pub clipped_ticks: u64,
 
@@ -246,6 +247,7 @@ impl MouseDriveState {
             countersteer_left_ms: 0.0,
             pending_rate_pct_s: 0.0,
             adaptive: OneEuro::default(),
+            damper: SteeringDamper::default(),
             mode_blend: None,
             clipped_ticks: 0,
             throttle: 0.0,
@@ -295,6 +297,7 @@ impl MouseDriveState {
         self.countersteer_left_ms = 0.0;
         self.pending_rate_pct_s = 0.0;
         self.adaptive.reset();
+        self.damper.reset();
         self.mode_blend = None;
     }
 
@@ -306,6 +309,7 @@ impl MouseDriveState {
             self.countersteer_left_ms,
             self.pending_rate_pct_s,
         ]) && self.adaptive.is_finite()
+            && self.damper.is_finite()
             && self
                 .mode_blend
                 .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
@@ -358,6 +362,14 @@ impl MouseDriveState {
             || old.steering_layers.curve != new.steering_layers.curve
         {
             self.reseed_steering_mode(SteeringMode::from_i32(new.steering_mode));
+        } else if old.steering_layers.damping_ms != new.steering_layers.damping_ms {
+            if new.steering_layers.damping_ms == 0 && self.damper.moving() {
+                self.mode_blend = Some(ModeBlend {
+                    from: self.steering_filtered,
+                    elapsed_ms: 0.0,
+                });
+            }
+            self.damper.reset();
         }
         self.countersteer_left_ms = 0.0;
         if old.throttle_rise_curve != new.throttle_rise_curve
@@ -375,6 +387,7 @@ impl MouseDriveState {
     }
 
     fn reseed_steering_mode(&mut self, to: SteeringMode) {
+        self.damper.reset();
         if to == SteeringMode::Adaptive {
             self.adaptive.seed(self.steering_filtered / STEERING_RANGE);
         } else if to == SteeringMode::Filtered {
@@ -455,7 +468,12 @@ impl MouseDriveState {
         let filtered = self.filter_steering(mode, t, shaped, sat_range, dt_ms, fast_ms);
         let blended = self.blend_mode_switch(filtered, dt_ms);
         // Saturation remains a hard ceiling even if lowered while driving.
-        let goal = blended.clamp(-sat_range, sat_range);
+        let goal = self.damper.step(
+            self.steering_filtered,
+            blended.clamp(-sat_range, sat_range),
+            dt_ms,
+            t.steering_layers.damping_ms,
+        );
         self.steering_filtered = self
             .limit_rate(goal, config.steering_max_rate_pct_s, dt_ms)
             .clamp(-sat_range, sat_range);

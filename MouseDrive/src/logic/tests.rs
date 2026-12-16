@@ -1,5 +1,6 @@
 use super::*;
 
+mod damping;
 mod trail;
 
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
@@ -20,6 +21,8 @@ fn profile_layers_are_optional_and_round_trip_in_profiles_and_config() {
         ADAPTIVE_EXPO_KONTRA,
         CUSTOM_EMA,
         trail::PROFILE,
+        damping::LINEAR,
+        damping::COMBINED,
     ] {
         let mut t = Tuning::from_toml_str(profile, 4.0).unwrap();
         assert!(t.validate().is_empty());
@@ -340,7 +343,9 @@ fn correction_times(c: &Config, sign: i64, dt: i32) -> (i32, i32) {
         if position <= 0.0 {
             crossing.get_or_insert(i * dt);
         }
-        if position <= -0.8 * before {
+        // A step can land exactly on the 90% threshold. Do not add a whole
+        // tick to the timing because of floating-point rounding at that point.
+        if position <= -0.8 * before + 1e-12 {
             return (crossing.unwrap(), i * dt);
         }
     }

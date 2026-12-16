@@ -1,0 +1,5 @@
+# Compare with the Default profile to isolate the damping stage.
+steering_mode = 0
+
+[steering_layers]
+damping_ms = 16

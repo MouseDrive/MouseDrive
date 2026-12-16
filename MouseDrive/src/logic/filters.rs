@@ -2,6 +2,50 @@ use std::f64::consts::TAU;
 
 pub const MAX_SMOOTHING_MS: f64 = 200.0;
 
+/// Critically damped steering. Position comes from the last actual output,
+/// so the spring cannot move ahead of a rate-limited wheel.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SteeringDamper {
+    velocity: f64,
+}
+
+impl SteeringDamper {
+    pub(super) fn moving(&self) -> bool {
+        self.velocity.abs() > 1e-9
+    }
+
+    pub(super) fn is_finite(&self) -> bool {
+        self.velocity.is_finite()
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.velocity = 0.0;
+    }
+
+    pub(super) fn step(&mut self, position: f64, target: f64, dt_ms: f64, t90_ms: i32) -> f64 {
+        if t90_ms <= 0 {
+            self.reset();
+            return target;
+        }
+        if dt_ms <= 0.0 {
+            return position;
+        }
+
+        // (1 + u) exp(-u) = 0.1 at u = omega * t90.
+        const T90_FACTOR: f64 = 3.889_720_169_867_429;
+        let omega = T90_FACTOR / f64::from(t90_ms);
+        let distance = target - position;
+        // After a reversal or a closer target, keep only velocity that can
+        // approach the new goal monotonically, without crossing it.
+        let bound = omega * distance;
+        let speed = self.velocity.clamp(bound.min(0.0), bound.max(0.0));
+        let drift = (speed - bound) * dt_ms;
+        let decay = (-omega * dt_ms).exp();
+        self.velocity = (speed - omega * drift) * decay;
+        target + (drift - distance) * decay
+    }
+}
+
 pub fn ema_alpha(dt_ms: f64, tau_ms: f64) -> f64 {
     if tau_ms <= 0.0 {
         return 1.0;
