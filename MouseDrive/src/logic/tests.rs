@@ -1,6 +1,7 @@
 use super::*;
 
 mod damping;
+mod sensitivity;
 mod trail;
 
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
@@ -23,6 +24,9 @@ fn profile_layers_are_optional_and_round_trip_in_profiles_and_config() {
         trail::PROFILE,
         damping::LINEAR,
         damping::COMBINED,
+        sensitivity::DYNAMIC,
+        sensitivity::ACC,
+        sensitivity::BOTH,
     ] {
         let mut t = Tuning::from_toml_str(profile, 4.0).unwrap();
         assert!(t.validate().is_empty());

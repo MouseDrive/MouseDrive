@@ -26,7 +26,8 @@ const COLUMNS: usize = 400;
 const LMB_Y: (f64, f64) = (-1.35, -1.15);
 const RMB_Y: (f64, f64) = (-1.65, -1.45);
 const CSV_COLUMNS: &str = "seq,t_ms,counts_x,steering_raw,steering_out,throttle_pressed,\
-throttle_target,throttle_out,brake_pressed,brake_floor,brake_out,brake_phase,capture,marker";
+throttle_target,throttle_out,brake_pressed,brake_floor,brake_out,brake_phase,capture,marker,\
+speed_kmh,steering_gain";
 const EXPORT_PREFIX: &str = "mousedrive-monitor-";
 
 struct CsvMeta<'a> {
@@ -345,7 +346,7 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
     for s in samples {
         let _ = writeln!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{},{},{}",
             s.seq,
             s.t_ms,
             s.counts_x,
@@ -359,7 +360,9 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
             s.brake_out,
             s.brake_phase,
             flag(s.capture),
-            marker_label(s.marker)
+            marker_label(s.marker),
+            s.speed_kmh.map(|v| v.to_string()).unwrap_or_default(),
+            s.steering_gain
         );
     }
     out
@@ -456,4 +459,41 @@ fn markers(samples: &[Sample], latest: f64, cx: &Cx) -> Vec<VLine> {
         .filter_map(|s| marker_name(s.marker, cx).map(|name| (s.t_ms, name)))
         .map(|(t, name)| VLine::new(name, (t - latest) / 1000.0))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_distinguishes_missing_speed_from_a_stopped_car() {
+        let rows = [
+            Sample::default(),
+            Sample {
+                speed_kmh: Some(0.),
+                steering_gain: 0.8,
+                ..Default::default()
+            },
+            Sample {
+                speed_kmh: Some(200.),
+                steering_gain: 0.6,
+                ..Default::default()
+            },
+        ];
+        let meta = CsvMeta {
+            version: "test",
+            profile: "test",
+            unsaved: false,
+            tuning_toml: "",
+        };
+        let csv = csv_text(&rows, &meta);
+        let mut data = csv.lines().filter(|line| !line.starts_with('#'));
+        let header = data.next().unwrap();
+        assert!(header.ends_with("marker,speed_kmh,steering_gain"));
+        for suffix in [",,1", ",0,0.8", ",200,0.6"] {
+            let row = data.next().unwrap();
+            assert_eq!(row.split(',').count(), header.split(',').count());
+            assert!(row.ends_with(suffix));
+        }
+    }
 }

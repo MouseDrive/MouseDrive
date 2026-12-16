@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod acc;
 pub mod bind;
 pub mod config;
 pub mod control;

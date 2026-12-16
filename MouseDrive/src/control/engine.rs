@@ -60,6 +60,9 @@ pub(crate) struct Engine {
     seen_epoch: u64,
     options: Options,
     state: MouseDriveState,
+    #[cfg(windows)]
+    acc: crate::acc::Reader,
+    speed_kmh: Option<f64>,
     capture: bool,
     last_now_ms: Option<f64>,
     tick_count: u64,
@@ -132,6 +135,9 @@ impl Engine {
             seen_epoch: epoch,
             options,
             state: MouseDriveState::new(),
+            #[cfg(windows)]
+            acc: Default::default(),
+            speed_kmh: None,
             capture: true,
             last_now_ms: None,
             tick_count: 0,
@@ -204,6 +210,14 @@ impl Engine {
         self.publish_setup(shared);
         let input = self.read_input(dt_ms, io);
         self.apply_pending(shared, io, &input);
+        #[cfg(windows)]
+        {
+            let enabled = self.config.tuning.steering_layers.acc_speed
+                && self.steering_live()
+                && self.bind.is_none()
+                && !self.options.test_counter;
+            self.speed_kmh = self.acc.poll(enabled, now_ms);
+        }
         let frame = self.next_frame(input, dt_ms, io);
         self.conn.write(&frame, now_ms);
         self.update_health(dt_ms, io);
@@ -523,7 +537,8 @@ impl Engine {
     }
 
     fn next_frame(&mut self, input: TickInput, dt_ms: f64, io: &mut impl ControlIo) -> OutputFrame {
-        self.state.tick(&self.config, input);
+        self.state
+            .tick_with_speed(&self.config, input, self.speed_kmh);
         self.repair_state();
         if !self.session.is_active() {
             return OutputFrame::NEUTRAL;
@@ -680,6 +695,8 @@ impl Engine {
                 .counts_x
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
             steering_raw: (s.steering / STEERING_RANGE) as f32,
+            speed_kmh: self.speed_kmh.map(|speed| speed as f32),
+            steering_gain: s.steering_gain() as f32,
             steering_out: frame.steering as f32,
             throttle_pressed: input.throttle_pressed,
             throttle_target: s.throttle_target as f32,

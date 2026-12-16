@@ -7,6 +7,9 @@ shared mouse settings and steering speed limit alone.
 
 | Profile | Behavior |
 | --- | --- |
+| [Dynamic](Dynamic.toml) | Linear steering with smaller corrections at low mouse speed and quicker turns at high mouse speed |
+| [ACC-Speed](ACC-Speed.toml) | Linear steering with less sensitivity at high vehicle speeds in Assetto Corsa Competizione on Windows |
+| [ACC-Dynamic](ACC-Dynamic.toml) | Both gains together. Without live speed data this settles to Dynamic |
 | [Linear-Damping](Linear-Damping.toml) | Default linear steering with a 16 ms critically damped response |
 | [Adaptive-Expo](Adaptive-Expo.toml) | Self-centering, Expo with a 25% linear component, then Adaptive |
 | [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
@@ -20,6 +23,13 @@ The existing `steering_mode` selects a preset. Values 0 through 4 select
 Linear, Expo, Smoothed, Self-centering and Adaptive respectively. Profiles
 without a `[steering_layers]` table continue to use the preset alone.
 
+- `dynamic_sensitivity = true` scales new motion by 0.60–1.50 based on
+  DPI-adjusted counts per millisecond, smoothed over a 24 ms time constant.
+- `acc_speed = true` uses the local ACC shared memory on Windows while
+  capture is active. The gain moves from 1.00 at rest to 0.60 at 200 km/h
+  and 0.50 at 300 km/h and above. Pause, replay, invalid readings and a
+  frozen packet ID for 250 ms cause the gain to return smoothly to 1.00.
+  On other platforms this layer stays neutral.
 - `self_center = true` adds the spring before deadzone and response shaping.
 - `expo = true` adds the existing Expo response before filtering.
 - `damping_ms` sets the time for the damping stage to cover 90% of a step
@@ -36,6 +46,13 @@ without a `[steering_layers]` table continue to use the preset alone.
   Mode 0 connects the points with lines. Mode 1 uses smooth interpolation.
   A custom curve replaces Expo on both sides of center. The default two-point
   diagonal leaves the preset and Expo setting in control.
+
+Both sensitivity settings default to off. They multiply only new mouse
+motion, before the spring and response curve. With variable sensitivity,
+moving the mouse back the same distance at another speed may not center
+the wheel. Use recenter if needed. Compare the three profiles above against
+Default. Monitor CSV exports append `speed_kmh` (blank if unavailable)
+and `steering_gain` (combined multiplier, excluding base sensitivity).
 
 The app applies each stage once. The speed limit acts on the final steering
 output before the pedal calculations. Lowering the steering ceiling can still

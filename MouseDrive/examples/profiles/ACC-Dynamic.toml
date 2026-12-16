@@ -1,0 +1,5 @@
+steering_mode = 0
+
+[steering_layers]
+dynamic_sensitivity = true
+acc_speed = true

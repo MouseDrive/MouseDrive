@@ -1,6 +1,7 @@
 #![deny(unsafe_code)]
 
 pub mod filters;
+mod sensitivity;
 
 #[cfg(test)]
 mod tests;
@@ -208,6 +209,7 @@ pub struct MouseDriveState {
     pending_rate_pct_s: f64,
     adaptive: OneEuro,
     damper: SteeringDamper,
+    sensitivity: sensitivity::Sensitivity,
     mode_blend: Option<ModeBlend>,
     pub clipped_ticks: u64,
 
@@ -248,6 +250,7 @@ impl MouseDriveState {
             pending_rate_pct_s: 0.0,
             adaptive: OneEuro::default(),
             damper: SteeringDamper::default(),
+            sensitivity: sensitivity::Sensitivity::default(),
             mode_blend: None,
             clipped_ticks: 0,
             throttle: 0.0,
@@ -271,6 +274,10 @@ impl MouseDriveState {
     }
 
     pub fn tick(&mut self, config: &Config, input: TickInput) {
+        self.tick_with_speed(config, input, None);
+    }
+
+    pub fn tick_with_speed(&mut self, config: &Config, input: TickInput, speed_kmh: Option<f64>) {
         let dt_ms = if input.dt_ms.is_finite() {
             input.dt_ms.clamp(0.0, MAX_TICK_DT_MS)
         } else {
@@ -278,7 +285,7 @@ impl MouseDriveState {
         };
         self.clock_ms += dt_ms;
         self.last_input = input;
-        self.update_steering(config, input.counts_x, dt_ms);
+        self.update_steering(config, input.counts_x, dt_ms, speed_kmh);
         self.update_throttle(&config.tuning, input.throttle_pressed, dt_ms);
         self.update_brake(&config.tuning, input.brake_pressed, dt_ms);
     }
@@ -291,6 +298,7 @@ impl MouseDriveState {
     }
 
     pub fn reset_steering(&mut self) {
+        self.sensitivity.reset_mouse();
         self.steering = 0.0;
         self.steering_filtered = 0.0;
         self.ema_position = 0.0;
@@ -310,10 +318,12 @@ impl MouseDriveState {
             self.pending_rate_pct_s,
         ]) && self.adaptive.is_finite()
             && self.damper.is_finite()
+            && self.sensitivity.is_finite()
             && self
                 .mode_blend
                 .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
         if !steering_ok {
+            self.sensitivity = Default::default();
             self.reset_steering();
         }
         let throttle_ok = all_finite(&[self.throttle, self.throttle_target, self.throttle_phase]);
@@ -438,10 +448,23 @@ impl MouseDriveState {
         }
     }
 
-    fn update_steering(&mut self, config: &Config, counts: i64, dt_ms: f64) {
+    pub fn steering_gain(&self) -> f64 {
+        self.sensitivity.gain()
+    }
+
+    fn update_steering(
+        &mut self,
+        config: &Config,
+        counts: i64,
+        dt_ms: f64,
+        speed_kmh: Option<f64>,
+    ) {
         let t = &config.tuning;
         let sat_range = STEERING_RANGE * t.steering_saturation.clamp(0.5, 1.0);
-        let raw = counts as f64 * config.mouse_dpi_scale * t.mouse_sens;
+        let delta = counts as f64 * config.mouse_dpi_scale;
+        self.sensitivity
+            .update(&t.steering_layers, delta, dt_ms, speed_kmh);
+        let raw = delta * t.mouse_sens * self.steering_gain();
         self.steering = (self.steering + raw).clamp(-STEERING_RANGE, STEERING_RANGE);
 
         let mode = SteeringMode::from_i32(t.steering_mode);
