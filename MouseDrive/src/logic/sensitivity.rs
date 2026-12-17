@@ -12,6 +12,17 @@ const CAR: &[(f64, f64)] = &[
     (300., 0.50),
 ];
 
+// With dynamic mouse gain the original car curve compounds two extremes.
+// Keep the combined layer close to the mid-speed response.
+const DYNAMIC_CAR: &[(f64, f64)] = &[
+    (0., 0.80),
+    (50., 0.79),
+    (100., 0.78),
+    (150., 0.76),
+    (200., 0.74),
+    (300., 0.72),
+];
+
 fn interpolate(points: &[(f64, f64)], speed: f64) -> f64 {
     let mut left = points[0];
     for &right in &points[1..] {
@@ -85,9 +96,14 @@ impl Sensitivity {
         }
 
         if layers.acc_speed {
+            let curve = if layers.dynamic_sensitivity {
+                DYNAMIC_CAR
+            } else {
+                CAR
+            };
             let target = speed_kmh
                 .filter(|v| (0.0..=500.0).contains(v))
-                .map_or(1., |v| interpolate(CAR, v));
+                .map_or(1., |v| interpolate(curve, v));
             if self.car_gain != target {
                 self.car_gain += ema_alpha(dt_ms, 100.) * (target - self.car_gain);
                 if (self.car_gain - target).abs() < 1e-6 {

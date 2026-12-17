@@ -145,6 +145,46 @@ fn loss_or_bad_speed_fades_to_base_without_moving_the_wheel() {
 }
 
 #[test]
+fn dynamic_car_gain_balances_low_and_high_speeds_without_changing_mouse_only() {
+    let c = Config::from_toml_str(BOTH).unwrap();
+    let mouse = Config::from_toml_str(DYNAMIC).unwrap();
+    for (kmh, target) in [
+        (0., 0.80),
+        (50., 0.79),
+        (100., 0.78),
+        (125., 0.77),
+        (150., 0.76),
+        (200., 0.74),
+        (250., 0.73),
+        (300., 0.72),
+        (450., 0.72),
+    ] {
+        for dt in [1, 4, 10] {
+            for rate in [-12, -3, 1, 6] {
+                let mut a = MouseDriveState::new();
+                let mut b = MouseDriveState::new();
+                for _ in 0..1600 / dt {
+                    drive(&mut a, &c, 0, dt as f64, Some(kmh));
+                }
+                for _ in 0..100 / dt {
+                    drive(&mut a, &c, rate * dt, dt as f64, Some(kmh));
+                    drive(&mut b, &mouse, rate * dt, dt as f64, None);
+                    close(a.steering_gain(), b.steering_gain() * target);
+                }
+                close(a.steering, b.steering * target);
+                let position = a.steering;
+                for _ in 0..32 {
+                    drive(&mut a, &c, 0, 50., None);
+                    drive(&mut b, &mouse, 0, 50., None);
+                }
+                close(a.steering, position);
+                close(a.steering_gain(), b.steering_gain());
+            }
+        }
+    }
+}
+
+#[test]
 fn gains_multiply_and_respect_saturation_and_rate_limit() {
     let mut c = Config::from_toml_str(BOTH).unwrap();
     c.steering_max_rate_pct_s = 100.;
@@ -158,7 +198,7 @@ fn gains_multiply_and_respect_saturation_and_rate_limit() {
         let prev = s.steering_filtered;
         drive(&mut s, &c, 96, 4., Some(200.));
         tick(&mut mouse, &c, 96, false, 4.);
-        close(s.steering_gain(), mouse.steering_gain() * 0.6);
+        close(s.steering_gain(), mouse.steering_gain() * 0.74);
         assert!(s.steering_filtered - prev <= STEERING_RANGE * 0.004 + 1e-9);
     }
     close(s.steering, STEERING_RANGE * 0.5);

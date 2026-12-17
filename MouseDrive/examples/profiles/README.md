@@ -10,7 +10,8 @@ shared mouse settings and steering speed limit alone.
 | [Smooth-Center](Smooth-Center.toml) | Linear steering with a 100 ms return when you press the recenter key |
 | [Dynamic](Dynamic.toml) | Linear steering with smaller corrections at low mouse speed and quicker turns at high mouse speed |
 | [ACC-Speed](ACC-Speed.toml) | Linear steering with less sensitivity at high vehicle speeds in Assetto Corsa Competizione on Windows |
-| [ACC-Dynamic](ACC-Dynamic.toml) | Both gains together. Without live speed data this settles to Dynamic |
+| [ACC-Dynamic](ACC-Dynamic.toml) | Dynamic mouse sensitivity with a smaller change in steering gain between slow and fast corners. Without live speed data this settles to Dynamic |
+| [ACC-Dynamic-Brake](ACC-Dynamic-Brake.toml) | Same steering as ACC-Dynamic with a speed-dependent ceiling on the driver's brake input |
 | [Linear-Damping](Linear-Damping.toml) | Default linear steering with a 16 ms critically damped response |
 | [Adaptive-Expo](Adaptive-Expo.toml) | Self-centering, Expo with a 25% linear component, then Adaptive |
 | [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
@@ -56,8 +57,11 @@ without a `[steering_layers]` table continue to use the preset alone.
 - `dynamic_sensitivity = true` scales new motion by 0.60–1.50 based on
   DPI-adjusted counts per millisecond, smoothed over a 24 ms time constant.
 - `acc_speed = true` uses the local ACC shared memory on Windows while
-  capture is active. The gain moves from 1.00 at rest to 0.60 at 200 km/h
-  and 0.50 at 300 km/h and above. Pause, replay, invalid readings and a
+  capture is active. With this layer alone, the gain moves from 1.00 at rest
+  to 0.60 at 200 km/h and 0.50 at 300 km/h and above. With dynamic mouse
+  sensitivity enabled too, the vehicle multiplier is 0.80 at rest, 0.78 at
+  100 km/h, 0.74 at 200 km/h and 0.72 from 300 km/h. These values are
+  interpolated and smoothed over a 100 ms time constant. Pause, replay, invalid readings and a
   frozen packet ID for 250 ms cause the gain to return smoothly to 1.00.
   On other platforms this layer stays neutral.
 - `self_center = true` adds the spring before deadzone and response shaping.
