@@ -30,6 +30,11 @@ impl SteeringDamper {
         if dt_ms <= 0.0 {
             return position;
         }
+        // Zero distance also clamps any remaining velocity to zero.
+        if target == position {
+            self.reset();
+            return target;
+        }
 
         // (1 + u) exp(-u) = 0.1 at u = omega * t90.
         const T90_FACTOR: f64 = 3.889_720_169_867_429;
@@ -111,7 +116,7 @@ impl OneEuro {
             self.seed(x);
             return x;
         }
-        if !dt_s.is_finite() || dt_s <= 0.0 {
+        if !dt_s.is_finite() || dt_s <= 0.0 || (x == self.x_hat && self.dx_hat == 0.0) {
             return self.x_hat;
         }
         // During a long tick, update the adaptive cutoff as the output catches
@@ -145,4 +150,32 @@ fn smoothing_factor(dt_s: f64, cutoff_hz: f64) -> f64 {
         return r / (1.0 + r);
     }
     -(-r.ln_1p() * (dt_s / REFERENCE_S)).exp_m1()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stationary_damper_discards_velocity_before_the_next_move() {
+        let mut damper = SteeringDamper::default();
+        let at = damper.step(0., 100., 4., 16);
+        assert!(damper.moving());
+        assert_eq!(damper.step(at, at, 4., 16), at);
+        assert!(!damper.moving());
+        assert_eq!(
+            damper.step(at, 100., 4., 16),
+            SteeringDamper::default().step(at, 100., 4., 16)
+        );
+    }
+
+    #[test]
+    fn adaptive_filter_keeps_decaying_velocity_at_matching_position() {
+        let mut filter = OneEuro::default();
+        filter.seed(0.);
+        let pos = filter.filter(0.7, 0.004, 1., 0.5);
+        let speed = filter.dx_hat;
+        assert_eq!(filter.filter(pos, 0.004, 1., 0.5), pos);
+        assert!(filter.dx_hat > 0. && filter.dx_hat < speed);
+    }
 }

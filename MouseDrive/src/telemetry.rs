@@ -1,9 +1,12 @@
 #![deny(unsafe_code)]
 
+use std::collections::VecDeque;
+
 use crate::logic::BrakePhase;
 
 const FASTEST_RATE_HZ: usize = 1000;
 const KEEP_S: usize = 30;
+pub const KEEP_MS: f64 = KEEP_S as f64 * 1000.0;
 pub const DEFAULT_CAPACITY: usize = FASTEST_RATE_HZ * KEEP_S;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,6 +108,33 @@ impl TelemetryRing {
     }
 
     pub fn copy_since(&self, after: Option<u64>, out: &mut Vec<Sample>) -> u64 {
+        let (left, right, lost) = self.pending(after);
+        out.extend_from_slice(left);
+        out.extend_from_slice(right);
+        lost
+    }
+
+    pub fn append_monitor(&self, after: Option<u64>, out: &mut VecDeque<Sample>) -> u64 {
+        let (mut left, mut right, lost) = self.pending(after);
+        // A slow poll rate can leave minutes of data in a full ring.
+        if after.is_none()
+            && let Some(last) = right.last().or_else(|| left.last())
+        {
+            let oldest = last.t_ms - KEEP_MS;
+            left = &left[left.partition_point(|s| s.t_ms < oldest)..];
+            right = &right[right.partition_point(|s| s.t_ms < oldest)..];
+            // The next frame appends before trimming. Leave a second of slack
+            // so opening a full monitor does not immediately double its buffer.
+            out.reserve_exact(left.len() + right.len() + FASTEST_RATE_HZ);
+        } else {
+            out.reserve(left.len() + right.len());
+        }
+        out.extend(left);
+        out.extend(right);
+        lost
+    }
+
+    fn pending(&self, after: Option<u64>) -> (&[Sample], &[Sample], u64) {
         let cap = self.buf.len();
         let oldest_idx = (self.next + cap - self.len) % cap;
         let oldest_seq = self.next_seq - self.len as u64;
@@ -116,8 +146,14 @@ impl TelemetryRing {
                 (skip, oldest_seq.saturating_sub(wanted))
             }
         };
-        out.extend((skip..self.len).map(|i| self.buf[(oldest_idx + i) % cap]));
-        lost
+        let start = (oldest_idx + skip) % cap;
+        let count = self.len - skip;
+        let first = count.min(cap - start);
+        (
+            &self.buf[start..start + first],
+            &self.buf[..count - first],
+            lost,
+        )
     }
 }
 
@@ -142,4 +178,39 @@ pub fn decimate_min_max(
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapped_copies_keep_sequence_order_and_count_only_overwritten_rows() {
+        for capacity in [1, 2, 7, 40] {
+            let mut ring = TelemetryRing::with_capacity(capacity);
+            for count in 0..=capacity * 3 {
+                let oldest = count.saturating_sub(capacity);
+                for after in [None, Some(0), Some(count as u64 / 2), Some(u64::MAX)] {
+                    let wanted = after.map_or(oldest, |seq| seq.saturating_add(1) as usize);
+                    let first = oldest.max(wanted);
+                    let mut all = Vec::new();
+                    let lost = ring.copy_since(after, &mut all);
+                    assert_eq!(lost, oldest.saturating_sub(wanted) as u64);
+                    assert!(all.iter().map(|s| s.seq as usize).eq(first..count));
+                    let mut recent = VecDeque::new();
+                    assert_eq!(ring.append_monitor(after, &mut recent), lost);
+                    let start = if after.is_none() {
+                        first.max(count.saturating_sub(31))
+                    } else {
+                        first
+                    };
+                    assert!(recent.iter().map(|s| s.seq as usize).eq(start..count));
+                }
+                ring.push(Sample {
+                    t_ms: count as f64 * 1000.,
+                    ..Default::default()
+                });
+            }
+        }
+    }
 }

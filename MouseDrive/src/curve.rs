@@ -81,6 +81,11 @@ impl Curve {
                 y0 + (y1 - y0) * u
             }
             CurveMode::Smooth => {
+                // At the start of a segment both Hermite tangent weights are
+                // zero. This includes a centered wheel and zero trail angle.
+                if t == x0 {
+                    return y0.clamp(0.0, 1.0);
+                }
                 let m = self.tangents();
                 Self::eval_segment_smooth([x0, y0], [x1, y1], m[i], m[i + 1], t)
             }

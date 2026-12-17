@@ -528,7 +528,9 @@ impl MouseDriveState {
         self.steering = (self.steering + raw).clamp(-STEERING_RANGE, STEERING_RANGE);
 
         let mode = SteeringMode::from_i32(t.steering_mode);
-        if mode == SteeringMode::SelfCenter || t.steering_layers.self_center {
+        if self.steering != 0.0
+            && (mode == SteeringMode::SelfCenter || t.steering_layers.self_center)
+        {
             let k = t.steering_spring_strength.clamp(0.0, SPRING_STRENGTH_MAX);
             let factor = (1.0 - (-k * (dt_ms / 1000.0)).exp()).clamp(0.0, 1.0);
             self.steering -= self.steering * factor;

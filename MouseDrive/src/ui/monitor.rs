@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
-use std::fmt::Write as _;
-use std::io;
+use std::collections::VecDeque;
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -11,14 +11,13 @@ use mousedrive::config::Tuning;
 use mousedrive::control::Shared;
 use mousedrive::disk::{DiskWriter, JobState, Pending};
 use mousedrive::ioerr::IoFailure;
-use mousedrive::telemetry::{Marker, Sample, decimate_min_max};
+use mousedrive::telemetry::{KEEP_MS, Marker, Sample};
 use mousedrive::{fsutil, log};
 
 use super::profiles::open_in_file_manager;
 use super::widgets::Cx;
 use crate::lang::fill;
 
-const KEEP_MS: f64 = 30_000.0;
 pub const WINDOWS_S: [u32; 3] = [5, 10, 30];
 const DEFAULT_WINDOW_S: u32 = 10;
 const PLOT_HEIGHT: f32 = 320.0;
@@ -45,7 +44,7 @@ pub struct Export<'a> {
 }
 
 pub struct Monitor {
-    samples: Vec<Sample>,
+    samples: VecDeque<Sample>,
     last_seq: Option<u64>,
     lost: u64,
     gap_end_seq: Option<u64>,
@@ -59,7 +58,7 @@ pub struct Monitor {
 impl Default for Monitor {
     fn default() -> Self {
         Self {
-            samples: Vec::new(),
+            samples: VecDeque::new(),
             last_seq: None,
             lost: 0,
             gap_end_seq: None,
@@ -93,9 +92,13 @@ impl Monitor {
         if self.frozen {
             return;
         }
-        let lost = shared.copy_telemetry(self.last_seq, &mut self.samples);
+        let first_new = self.samples.len();
+        let lost = shared.append_monitor(self.last_seq, &mut self.samples);
+        if self.samples.len() == first_new {
+            return;
+        }
         self.record_loss(lost);
-        self.settle();
+        self.settle(first_new);
     }
 
     fn record_loss(&mut self, lost: u64) {
@@ -108,9 +111,9 @@ impl Monitor {
             .map(|seq| seq.saturating_add(lost).saturating_add(1));
     }
 
-    fn settle(&mut self) {
-        self.note_changes();
-        let Some(last) = self.samples.last() else {
+    fn settle(&mut self, first_new: usize) {
+        self.note_changes(first_new);
+        let Some(last) = self.samples.back() else {
             return;
         };
         self.last_seq = Some(last.seq);
@@ -120,16 +123,14 @@ impl Monitor {
         self.forget_gap_out_of_view();
     }
 
-    fn note_changes(&mut self) {
-        let seen = self.last_seq;
-        let first_new = self
-            .samples
-            .partition_point(|s| seen.is_some_and(|last| s.seq <= last));
-        let changed = self.samples[first_new.saturating_sub(1)..]
-            .windows(2)
+    fn note_changes(&mut self, first_new: usize) {
+        let recent = self.samples.range(first_new.saturating_sub(1)..);
+        let changed = recent
+            .clone()
+            .zip(recent.skip(1))
             .rev()
-            .find(|pair| plotted(&pair[0]) != plotted(&pair[1]))
-            .map(|pair| pair[1].t_ms);
+            .find(|(a, b)| plotted(a) != plotted(b))
+            .map(|(_, b)| b.t_ms);
         if changed.is_some() {
             self.changed_at_ms = changed;
         }
@@ -137,14 +138,14 @@ impl Monitor {
 
     pub fn moving(&self) -> bool {
         let window_ms = f64::from(self.window_s) * 1000.0;
-        match (self.frozen, self.changed_at_ms, self.samples.last()) {
+        match (self.frozen, self.changed_at_ms, self.samples.back()) {
             (false, Some(at), Some(last)) => last.t_ms - at <= window_ms,
             _ => false,
         }
     }
 
     fn forget_gap_out_of_view(&mut self) {
-        let first = self.samples.first().map(|s| s.seq);
+        let first = self.samples.front().map(|s| s.seq);
         if self
             .gap_end_seq
             .is_some_and(|end| first.is_some_and(|seq| seq >= end))
@@ -158,7 +159,7 @@ impl Monitor {
         if self.frozen {
             return;
         }
-        self.samples = Vec::new();
+        self.samples = VecDeque::new();
         self.last_seq = None;
         self.lost = 0;
         self.gap_end_seq = None;
@@ -168,13 +169,13 @@ impl Monitor {
     pub fn show(&mut self, ui: &mut Ui, cx: &Cx, export: &Export) {
         self.controls(ui, cx, export);
         self.export_result(ui, cx);
-        let Some(latest) = self.samples.last().map(|s| s.t_ms) else {
+        let Some(latest) = self.samples.back().map(|s| s.t_ms) else {
             super::theme::hint(ui, cx.s.monitor_empty);
             return;
         };
         let t0 = latest - f64::from(self.window_s) * 1000.0;
-        let visible = &self.samples[self.samples.partition_point(|s| s.t_ms < t0)..];
-        let window = (t0, latest);
+        let start = self.samples.partition_point(|s| s.t_ms < t0);
+        let graph = Graph::new(self.samples.range(start..), t0, latest);
         let weak = ui.visuals().weak_text_color();
         Plot::new("input_monitor")
             .height((ui.available_height() - 12.).clamp(200., PLOT_HEIGHT * 1.5))
@@ -190,11 +191,13 @@ impl Monitor {
             .x_axis_label(cx.s.axis_seconds)
             .legend(Legend::default())
             .show(ui, |plot| {
-                for line in traces(visible, window, cx, weak) {
+                for line in traces(&graph, cx, weak) {
                     plot.line(line);
                 }
-                for vline in markers(visible, latest, cx) {
-                    plot.vline(vline);
+                for (time, marker) in graph.markers {
+                    if let Some(name) = marker_name(marker, cx) {
+                        plot.vline(VLine::new(name, (time - latest) / 1000.0));
+                    }
                 }
             });
     }
@@ -236,20 +239,25 @@ impl Monitor {
     }
 
     fn start_export(&mut self, export: &Export) {
-        let tuning_toml = export.tuning.to_toml().unwrap_or_else(|e| {
-            log::warn(&format!("profil ayarları CSV başlığına yazılamadı: {e}"));
-            String::new()
-        });
-        let meta = CsvMeta {
-            version: env!("CARGO_PKG_VERSION"),
-            profile: export.profile,
-            unsaved: export.unsaved,
-            tuning_toml: &tuning_toml,
-        };
-        let text = csv_text(&self.samples, &meta);
+        let samples = self.samples.clone();
+        let profile = export.profile.to_owned();
+        let unsaved = export.unsaved;
+        let tuning = export.tuning.clone();
         let name = export_file_name(&log::timestamp(SystemTime::now()));
         self.exported = None;
-        self.export = Some(export.disk.submit(move || write_export(&name, &text)));
+        self.export = Some(export.disk.submit(move || {
+            let tuning_toml = tuning.to_toml().unwrap_or_else(|e| {
+                log::warn(&format!("profil ayarları CSV başlığına yazılamadı: {e}"));
+                String::new()
+            });
+            let meta = CsvMeta {
+                version: env!("CARGO_PKG_VERSION"),
+                profile: &profile,
+                unsaved,
+                tuning_toml: &tuning_toml,
+            };
+            write_export(&name, &samples, &meta)
+        }));
     }
 
     pub fn collect_export(&mut self) {
@@ -289,11 +297,16 @@ fn saved_line(ui: &mut Ui, cx: &Cx, path: &Path) {
     });
 }
 
-fn write_export(name: &str, text: &str) -> io::Result<PathBuf> {
+fn write_export(name: &str, samples: &VecDeque<Sample>, meta: &CsvMeta) -> io::Result<PathBuf> {
     let dir = log::log_dir().ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(name);
-    match fsutil::write_new(&path, text.as_bytes(), None) {
+    let result = fsutil::write_new_with(&path, None, |file| {
+        let mut out = BufWriter::with_capacity(64 * 1024, file);
+        write_csv(&mut out, samples, meta)?;
+        out.flush()
+    });
+    match result {
         Ok(()) => {
             log::info(&format!(
                 "input monitor CSV olarak kaydedildi: {}",
@@ -323,32 +336,38 @@ fn flag(value: bool) -> u8 {
     u8::from(value)
 }
 
-fn marker_label(marker: Marker) -> String {
+fn marker_label(marker: Marker) -> &'static str {
     match marker {
-        Marker::None => String::new(),
-        other => format!("{other:?}"),
+        Marker::None => "",
+        Marker::CaptureOn => "CaptureOn",
+        Marker::CaptureOff => "CaptureOff",
+        Marker::ProfileChanged => "ProfileChanged",
     }
 }
 
-fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
+fn write_csv<'a>(
+    out: &mut impl Write,
+    samples: impl IntoIterator<Item = &'a Sample>,
+    meta: &CsvMeta,
+) -> io::Result<()> {
     let unsaved = if meta.unsaved {
         " (unsaved changes)"
     } else {
         ""
     };
-    let mut out = format!(
+    write!(
+        out,
         "# MouseDrive v{} input monitor\n# profile: {}{unsaved}\n# profile settings:\n",
         meta.version, meta.profile
-    );
+    )?;
     for line in meta.tuning_toml.lines() {
-        let _ = writeln!(out, "# {line}");
+        writeln!(out, "# {line}")?;
     }
-    out.push_str(CSV_COLUMNS);
-    out.push('\n');
+    writeln!(out, "{CSV_COLUMNS}")?;
     for s in samples {
-        let _ = writeln!(
+        write!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{},",
             s.seq,
             s.t_ms,
             s.counts_x,
@@ -363,99 +382,141 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
             s.brake_phase,
             flag(s.capture),
             marker_label(s.marker),
-            s.speed_kmh.map(|v| v.to_string()).unwrap_or_default(),
-            s.steering_gain,
+        )?;
+        if let Some(speed) = s.speed_kmh {
+            write!(out, "{speed}")?;
+        }
+        writeln!(
+            out,
+            ",{},{},{}",
+            s.steering_gain, s.clutch_out, s.handbrake_out
+        )?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Channel {
+    Raw,
+    Steering,
+    Throttle,
+    Brake,
+    ThrottleButton,
+    BrakeButton,
+    Clutch,
+    Handbrake,
+}
+
+type Values = [f32; 8];
+
+impl Channel {
+    fn values(s: &Sample) -> Values {
+        [
+            s.steering_raw,
+            s.steering_out,
+            s.throttle_out,
+            s.brake_out,
+            flag(s.throttle_pressed) as f32,
+            flag(s.brake_pressed) as f32,
             s.clutch_out,
-            s.handbrake_out
-        );
+            s.handbrake_out,
+        ]
     }
-    out
 }
 
-pub fn envelope_points(cols: &[Option<(f32, f32)>], t0: f64, t1: f64) -> Vec<[f64; 2]> {
-    if cols.is_empty() {
-        return Vec::new();
+struct Graph {
+    columns: Vec<Option<(Values, Values)>>,
+    markers: Vec<(f64, Marker)>,
+    has_clutch: bool,
+    has_handbrake: bool,
+    t0: f64,
+    t1: f64,
+}
+
+impl Graph {
+    fn new<'a>(samples: impl Iterator<Item = &'a Sample>, t0: f64, t1: f64) -> Self {
+        let mut graph = Self {
+            columns: vec![None; COLUMNS],
+            markers: Vec::new(),
+            has_clutch: false,
+            has_handbrake: false,
+            t0,
+            t1,
+        };
+        if t1 <= t0 {
+            return graph;
+        }
+        let scale = COLUMNS as f64 / (t1 - t0);
+        for s in samples.filter(|s| s.t_ms >= t0 && s.t_ms <= t1) {
+            if s.marker != Marker::None {
+                graph.markers.push((s.t_ms, s.marker));
+            }
+            graph.has_clutch |= s.clutch_out > 0.0;
+            graph.has_handbrake |= s.handbrake_out > 0.0;
+            let column = (((s.t_ms - t0) * scale) as usize).min(COLUMNS - 1);
+            let values = Channel::values(s);
+            match &mut graph.columns[column] {
+                None => graph.columns[column] = Some((values, values)),
+                Some((lo, hi)) => {
+                    for (i, v) in values.into_iter().enumerate() {
+                        lo[i] = lo[i].min(v);
+                        hi[i] = hi[i].max(v);
+                    }
+                }
+            }
+        }
+        graph
     }
-    let width = (t1 - t0) / cols.len() as f64;
-    (0..)
-        .zip(cols)
-        .filter_map(|(i, c)| c.map(|(lo, hi)| (f64::from(i), lo, hi)))
-        .flat_map(|(i, lo, hi)| {
-            let x = (t0 + (i + 0.5) * width - t1) / 1000.0;
-            [[x, f64::from(lo)], [x, f64::from(hi)]]
-        })
-        .collect()
+
+    fn trace<'a>(&self, channel: Channel) -> PlotPoints<'a> {
+        let (off, on) = match channel {
+            Channel::ThrottleButton => LMB_Y,
+            Channel::BrakeButton => RMB_Y,
+            _ => (0., 1.),
+        };
+        let i = channel as usize;
+        let width = (self.t1 - self.t0) / COLUMNS as f64;
+        let mut points = Vec::with_capacity(2 * COLUMNS);
+        for (col, bounds) in self.columns.iter().enumerate() {
+            if let Some((lo, hi)) = bounds {
+                let x = (self.t0 + (col as f64 + 0.5) * width - self.t1) / 1000.0;
+                points.push([x, off + f64::from(lo[i]) * (on - off)]);
+                points.push([x, off + f64::from(hi[i]) * (on - off)]);
+            }
+        }
+        PlotPoints::new(points)
+    }
 }
 
-fn trace<'a>(
-    samples: &[Sample],
-    (t0, t1): (f64, f64),
-    value: impl Fn(&Sample) -> f32,
-) -> PlotPoints<'a> {
-    PlotPoints::new(envelope_points(
-        &decimate_min_max(samples, t0, t1, COLUMNS, value),
-        t0,
-        t1,
-    ))
-}
-
-fn button_trace<'a>(
-    samples: &[Sample],
-    window: (f64, f64),
-    pressed: fn(&Sample) -> bool,
-    (off, on): (f64, f64),
-) -> PlotPoints<'a> {
-    let (t0, t1) = window;
-    let cols = decimate_min_max(
-        samples,
-        t0,
-        t1,
-        COLUMNS,
-        |s| if pressed(s) { 1.0 } else { 0.0 },
-    );
-    let points = envelope_points(&cols, t0, t1)
-        .into_iter()
-        .map(|[x, v]| [x, off + v * (on - off)])
-        .collect();
-    PlotPoints::new(points)
-}
-
-fn traces<'a>(samples: &[Sample], window: (f64, f64), cx: &Cx, weak: Color32) -> Vec<Line<'a>> {
+fn traces<'a>(graph: &Graph, cx: &Cx, weak: Color32) -> Vec<Line<'a>> {
     let s = cx.s;
     let mut lines = vec![
-        Line::new(s.tr_steer_raw, trace(samples, window, |x| x.steering_raw)).color(weak),
-        Line::new(s.tr_steer_out, trace(samples, window, |x| x.steering_out))
+        Line::new(s.tr_steer_raw, graph.trace(Channel::Raw)).color(weak),
+        Line::new(s.tr_steer_out, graph.trace(Channel::Steering))
             .color(cx.pal.accent)
             .width(1.5_f32),
-        Line::new(s.tr_throttle, trace(samples, window, |x| x.throttle_out))
+        Line::new(s.tr_throttle, graph.trace(Channel::Throttle))
             .color(cx.pal.throttle)
             .width(1.5_f32),
-        Line::new(s.tr_brake, trace(samples, window, |x| x.brake_out))
+        Line::new(s.tr_brake, graph.trace(Channel::Brake))
             .color(cx.pal.brake)
             .width(1.5_f32)
             .style(LineStyle::dashed_loose()),
-        Line::new(
-            s.tr_lmb,
-            button_trace(samples, window, |x| x.throttle_pressed, LMB_Y),
-        )
-        .color(cx.pal.throttle),
-        Line::new(
-            s.tr_rmb,
-            button_trace(samples, window, |x| x.brake_pressed, RMB_Y),
-        )
-        .color(cx.pal.brake)
-        .style(LineStyle::dashed_loose()),
+        Line::new(s.tr_lmb, graph.trace(Channel::ThrottleButton)).color(cx.pal.throttle),
+        Line::new(s.tr_rmb, graph.trace(Channel::BrakeButton))
+            .color(cx.pal.brake)
+            .style(LineStyle::dashed_loose()),
     ];
-    if samples.iter().any(|x| x.clutch_out > 0.0) {
+    if graph.has_clutch {
         lines.push(
-            Line::new(s.tr_clutch, trace(samples, window, |x| x.clutch_out))
+            Line::new(s.tr_clutch, graph.trace(Channel::Clutch))
                 .color(cx.pal.clutch)
                 .width(1.5_f32),
         );
     }
-    if samples.iter().any(|x| x.handbrake_out > 0.0) {
+    if graph.has_handbrake {
         lines.push(
-            Line::new(s.tr_handbrake, trace(samples, window, |x| x.handbrake_out))
+            Line::new(s.tr_handbrake, graph.trace(Channel::Handbrake))
                 .color(cx.pal.handbrake)
                 .width(1.5_f32)
                 .style(LineStyle::dashed_loose()),
@@ -473,17 +534,137 @@ fn marker_name(marker: Marker, cx: &Cx) -> Option<&'static str> {
     }
 }
 
-fn markers(samples: &[Sample], latest: f64, cx: &Cx) -> Vec<VLine> {
-    samples
-        .iter()
-        .filter_map(|s| marker_name(s.marker, cx).map(|name| (s.t_ms, name)))
-        .map(|(t, name)| VLine::new(name, (t - latest) / 1000.0))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combined_columns_match_individual_traces_including_spikes_and_gaps() {
+        use mousedrive::telemetry::decimate_min_max;
+        let rows: Vec<_> = (-1..=1001)
+            .map(|i| Sample {
+                t_ms: i as f64,
+                steering_raw: i as f32 / 500. - 1.,
+                steering_out: if i == 7 { -1. } else { 0.25 },
+                throttle_pressed: i == 8,
+                brake_pressed: i % 7 == 0,
+                throttle_out: (i % 11) as f32 / 11.,
+                brake_out: (i % 5) as f32 / 5.,
+                clutch_out: if i == 1000 { 1. } else { 0. },
+                handbrake_out: if i == 0 { 1. } else { 0. },
+                marker: if i == 0 || i == 1000 {
+                    Marker::CaptureOn
+                } else {
+                    Marker::None
+                },
+                ..Default::default()
+            })
+            .filter(|s| !(250.0..=500.0).contains(&s.t_ms))
+            .collect();
+        let graph = Graph::new(rows.iter(), 0., 1000.);
+        assert!(graph.has_clutch && graph.has_handbrake);
+        assert_eq!(
+            graph.markers,
+            [(0., Marker::CaptureOn), (1000., Marker::CaptureOn)]
+        );
+        for i in 0..8 {
+            let expected = decimate_min_max(&rows, 0., 1000., COLUMNS, |s| Channel::values(s)[i]);
+            for (column, expected) in graph.columns.iter().zip(expected) {
+                assert_eq!(column.map(|(low, high)| (low[i], high[i])), expected);
+            }
+        }
+        let inner = Graph::new(rows.iter(), 1., 999.);
+        assert!(!inner.has_clutch && !inner.has_handbrake && inner.markers.is_empty());
+    }
+
+    #[test]
+    fn history_trims_only_expired_rows_and_keeps_frozen_exports_in_order() {
+        let mut monitor = Monitor::default();
+        monitor.samples.reserve(5);
+        for i in 0..50 {
+            let start = monitor.samples.len();
+            monitor.samples.push_back(Sample {
+                seq: i,
+                t_ms: i as f64 * 10000.,
+                brake_pressed: i % 2 == 0,
+                ..Default::default()
+            });
+            monitor.settle(start);
+        }
+        assert!(monitor.moving());
+        assert_eq!(monitor.changed_at_ms, Some(490000.));
+        monitor.frozen = true;
+        monitor.release();
+        assert!(!monitor.moving());
+        assert!(monitor.samples.iter().map(|s| s.seq).eq(46..50));
+        let saved = monitor.samples.clone();
+        monitor.frozen = false;
+        monitor.record_loss(3);
+        monitor.samples.push_back(Sample {
+            seq: 53,
+            t_ms: 500000.,
+            ..Default::default()
+        });
+        monitor.settle(4);
+        assert_eq!(monitor.lost, 3);
+        monitor.samples.push_back(Sample {
+            seq: 54,
+            t_ms: 530000.,
+            ..Default::default()
+        });
+        monitor.settle(4);
+        assert_eq!(monitor.lost, 0);
+        monitor.release();
+        assert!(monitor.samples.is_empty());
+        let meta = CsvMeta {
+            version: "test",
+            profile: "P",
+            unsaved: true,
+            tuning_toml: "a\nb",
+        };
+        let mut bytes = Vec::new();
+        write_csv(&mut bytes, &saved, &meta).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains("# profile: P (unsaved changes)\n# profile settings:\n# a\n# b\n"));
+        assert!(
+            text.lines()
+                .skip(6)
+                .map(|line| line.split(',').next().unwrap())
+                .eq(["46", "47", "48", "49"])
+        );
+    }
+
+    #[test]
+    fn csv_propagates_write_errors_and_keeps_marker_labels() {
+        let meta = CsvMeta {
+            version: "1",
+            profile: "P",
+            unsaved: false,
+            tuning_toml: "",
+        };
+        let rows = [
+            Marker::CaptureOn,
+            Marker::CaptureOff,
+            Marker::ProfileChanged,
+        ]
+        .map(|marker| Sample {
+            marker,
+            ..Default::default()
+        });
+        let mut short = [0; 200];
+        assert_eq!(
+            write_csv(&mut short.as_mut_slice(), &rows, &meta)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::WriteZero
+        );
+        let mut bytes = Vec::new();
+        write_csv(&mut bytes, &rows, &meta).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        for s in rows {
+            assert!(text.contains(&format!(",{:?},,", s.marker)));
+        }
+    }
 
     #[test]
     fn csv_distinguishes_missing_speed_from_a_stopped_car() {
@@ -508,7 +689,9 @@ mod tests {
             unsaved: false,
             tuning_toml: "",
         };
-        let csv = csv_text(&rows, &meta);
+        let mut bytes = Vec::new();
+        write_csv(&mut bytes, &rows, &meta).unwrap();
+        let csv = String::from_utf8(bytes).unwrap();
         let mut data = csv.lines().filter(|line| !line.starts_with('#'));
         let header = data.next().unwrap();
         assert!(header.ends_with("marker,speed_kmh,steering_gain,clutch_out,handbrake_out"));

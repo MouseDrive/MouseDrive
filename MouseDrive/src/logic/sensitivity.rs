@@ -70,7 +70,12 @@ impl Sensitivity {
             // Average over the motion, so coarser ticks don't apply an end-of-tick
             // gain to the entire movement. The caller bounds dt to 50 ms.
             let steps = dt_ms.ceil() as usize;
-            let alpha = ema_alpha(dt_ms / steps as f64, 24.);
+            let alpha = if dt_ms == steps as f64 {
+                // A whole number of milliseconds always gives 1 ms substeps.
+                ema_alpha(1., 24.)
+            } else {
+                ema_alpha(dt_ms / steps as f64, 24.)
+            };
             let mut total = 0.;
             for _ in 0..steps {
                 self.mouse_speed += alpha * (speed - self.mouse_speed);
@@ -83,9 +88,11 @@ impl Sensitivity {
             let target = speed_kmh
                 .filter(|v| (0.0..=500.0).contains(v))
                 .map_or(1., |v| interpolate(CAR, v));
-            self.car_gain += ema_alpha(dt_ms, 100.) * (target - self.car_gain);
-            if (self.car_gain - target).abs() < 1e-6 {
-                self.car_gain = target;
+            if self.car_gain != target {
+                self.car_gain += ema_alpha(dt_ms, 100.) * (target - self.car_gain);
+                if (self.car_gain - target).abs() < 1e-6 {
+                    self.car_gain = target;
+                }
             }
         } else {
             self.car_gain = 1.;

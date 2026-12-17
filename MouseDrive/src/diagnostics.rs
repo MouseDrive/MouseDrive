@@ -70,7 +70,7 @@ impl LoopStats {
     fn sorted(&mut self) -> &[f64] {
         self.scratch.clear();
         self.scratch.extend_from_slice(&self.periods[..self.filled]);
-        self.scratch.sort_by(f64::total_cmp);
+        self.scratch.sort_unstable_by(f64::total_cmp);
         &self.scratch
     }
 }

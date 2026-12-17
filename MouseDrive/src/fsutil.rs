@@ -75,8 +75,17 @@ fn write_tmp(tmp: &Path, bytes: &[u8], original: Option<&Permissions>) -> io::Re
 }
 
 pub fn write_new(path: &Path, bytes: &[u8], permissions: Option<&Permissions>) -> io::Result<()> {
+    write_new_with(path, permissions, |file| file.write_all(bytes))
+}
+
+pub fn write_new_with(
+    path: &Path,
+    permissions: Option<&Permissions>,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let mut file = create_new(path, permissions)?;
-    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    let written = write(&mut file).and_then(|()| file.sync_all());
+    drop(file);
     if written.is_err() {
         let _ = std::fs::remove_file(path);
     }

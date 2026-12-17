@@ -4,6 +4,7 @@ mod engine;
 pub mod guard;
 mod io;
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
@@ -262,6 +263,10 @@ impl Shared {
 
     pub fn copy_telemetry(&self, after: Option<u64>, out: &mut Vec<Sample>) -> u64 {
         lock(&self.telemetry).copy_since(after, out)
+    }
+
+    pub fn append_monitor(&self, after: Option<u64>, out: &mut VecDeque<Sample>) -> u64 {
+        lock(&self.telemetry).append_monitor(after, out)
     }
 
     fn push_telemetry(&self, sample: Sample) -> bool {
