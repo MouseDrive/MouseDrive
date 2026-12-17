@@ -187,13 +187,24 @@ fn device_parts(r: &SetupReport, failed: bool, s: &Strings) -> Parts {
 }
 
 fn axes_parts(r: &SetupReport, failed: bool, s: &Strings) -> Parts {
-    let missing = r.axes.map(|a| a.missing()).unwrap_or_default();
+    let missing = r
+        .axes
+        .map(|a| a.missing_for(r.clutch_required, r.handbrake_required))
+        .unwrap_or_default();
     let detail = if missing.is_empty() {
         String::new()
     } else {
         fill(s.axes_missing, &[("axes", &missing.join(", "))])
     };
-    let fix = failed.then(|| fill(s.fix_axes, &[("id", &r.device_id.to_string())]));
+    let fix = failed.then(|| {
+        fill(
+            s.fix_axes,
+            &[
+                ("id", &r.device_id.to_string()),
+                ("axes", &missing.join(", ")),
+            ],
+        )
+    });
     (s.chk_axes.into(), detail, fix)
 }
 
@@ -472,6 +483,15 @@ fn live_test(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
             axis(ui, i);
         }
     }
+    for (name, value, color) in [
+        (cx.s.g_clutch, f.clutch, cx.pal.clutch),
+        (cx.s.g_handbrake, f.handbrake, cx.pal.handbrake),
+    ] {
+        if let Some(value) = value {
+            ui.label(name);
+            bar(ui, name, value, None, color);
+        }
+    }
 }
 
 fn next_steps(ui: &mut Ui, cx: &Cx, open_bind_helper: &mut bool) {
@@ -510,6 +530,8 @@ mod tests {
                 x: true,
                 y: true,
                 rz: false,
+                z: false,
+                rx: false,
             }),
             ..SetupReport::default()
         };
@@ -522,6 +544,14 @@ mod tests {
         report.axes.as_mut().unwrap().rz = true;
         report.versions = None;
         assert!(first_problem(&check_rows(&report, strings(Lang::Tr))).is_none());
+        report.clutch_required = true;
+        report.handbrake_required = true;
+        for lang in Lang::ALL {
+            let rows = check_rows(&report, strings(lang));
+            let problem = first_problem(&rows).unwrap();
+            assert!(problem.detail.contains("Z, Rx"));
+            assert!(problem.fix.as_ref().unwrap().contains("Z, Rx"));
+        }
     }
 
     #[test]

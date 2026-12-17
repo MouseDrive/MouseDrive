@@ -124,6 +124,7 @@ fn speed_limit_and_pedals_use_the_actual_damped_angle() {
                 throttle_pressed: true,
                 brake_pressed: true,
                 dt_ms: 4.0,
+                ..Default::default()
             },
         );
     }

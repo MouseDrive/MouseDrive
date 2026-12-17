@@ -7,6 +7,8 @@ pub struct OutputFrame {
     pub steering: f64,
     pub throttle: f64,
     pub brake: f64,
+    pub clutch: Option<f64>,
+    pub handbrake: Option<f64>,
     pub buttons: u32,
 }
 
@@ -20,6 +22,8 @@ impl OutputFrame {
         steering: 0.0,
         throttle: 0.0,
         brake: 0.0,
+        clutch: None,
+        handbrake: None,
         buttons: 0,
     };
 
@@ -30,6 +34,8 @@ impl OutputFrame {
             steering: 2.0 * k - 1.0,
             throttle: k,
             brake: k,
+            clutch: None,
+            handbrake: None,
             buttons: 0,
         }
     }
@@ -78,6 +84,8 @@ pub struct AxisRanges {
     pub steering: AxisRange,
     pub throttle: AxisRange,
     pub brake: AxisRange,
+    pub clutch: AxisRange,
+    pub handbrake: AxisRange,
 }
 
 impl Default for AxisRanges {
@@ -86,6 +94,8 @@ impl Default for AxisRanges {
             steering: AxisRange::DEFAULT,
             throttle: AxisRange::DEFAULT,
             brake: AxisRange::DEFAULT,
+            clutch: AxisRange::DEFAULT,
+            handbrake: AxisRange::DEFAULT,
         }
     }
 }
@@ -107,6 +117,10 @@ pub trait OutputBackend {
     fn describe(&self) -> String;
 
     fn survives_reconnect(&self) -> bool {
+        false
+    }
+
+    fn rebuilds_for_axes(&self) -> bool {
         false
     }
 }

@@ -98,6 +98,29 @@ pub(crate) fn drain(fd: RawFd) {
     }
 }
 
+pub fn foreground_window() -> Option<super::ForegroundWindow> {
+    None
+}
+
+pub fn foreground_window_id() -> Option<super::WindowId> {
+    None
+}
+
+pub fn window_exists(_id: super::WindowId) -> bool {
+    false
+}
+
+#[derive(Default)]
+pub struct CursorLock;
+
+impl CursorLock {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn set(&mut self, _target: Option<super::WindowId>) {}
+}
+
 pub struct ProcessGuard;
 
 pub fn monotonic_ns() -> u64 {

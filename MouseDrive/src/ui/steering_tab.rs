@@ -1,12 +1,12 @@
 #![deny(unsafe_code)]
 
 use eframe::egui::{CollapsingHeader, DragValue, RichText, Ui};
-use mousedrive::config::{Config, Tuning};
+use mousedrive::config::{Config, Tuning, ranges};
 use mousedrive::ergonomics::{cm_for_full_lock, counts_for_full_lock, sens_for_cm};
 use mousedrive::logic::SteeringMode;
 
 use super::theme;
-use super::widgets::{Cx, Fmt, Param, combo_row, grid, param_row};
+use super::widgets::{Cx, Fmt, Param, combo_row, grid, param_row, param_row_i32};
 use crate::lang::{fill, parse_num};
 
 const SENS_RANGE: std::ops::RangeInclusive<f64> = 0.5..=10.0;
@@ -171,6 +171,14 @@ fn shape_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         Fmt::PCT0,
     );
     param_row(ui, cx, &sat, &mut t.steering_saturation);
+    let recenter = Param::new(
+        s.recenter_ms,
+        s.tip_recenter_ms,
+        f64::from(d.steering_recenter_ms),
+        ranges::span(&ranges::STEERING_RECENTER_MS),
+        Fmt::Num(0),
+    );
+    param_row_i32(ui, cx, &recenter, &mut t.steering_recenter_ms);
 }
 
 fn advanced(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
@@ -209,6 +217,7 @@ pub fn steering_defaults(t: &Tuning) -> Tuning {
         steering_deadzone: d.steering_deadzone,
         steering_saturation: d.steering_saturation,
         steering_spring_strength: d.steering_spring_strength,
+        steering_recenter_ms: d.steering_recenter_ms,
         ..t.clone()
     }
 }

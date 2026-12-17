@@ -46,6 +46,20 @@ impl Default for Curve {
 }
 
 impl Curve {
+    fn eval_segment_smooth(p0: [f64; 2], p1: [f64; 2], m0: f64, m1: f64, t: f64) -> f64 {
+        let [x0, y0] = p0;
+        let [x1, y1] = p1;
+        let h = (x1 - x0).max(1e-9);
+        let u = ((t - x0) / h).clamp(0.0, 1.0);
+        let u2 = u * u;
+        let u3 = u2 * u;
+        let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+        let h10 = u3 - 2.0 * u2 + u;
+        let h01 = -2.0 * u3 + 3.0 * u2;
+        let h11 = u3 - u2;
+        (h00 * y0 + h10 * h * m0 + h01 * y1 + h11 * h * m1).clamp(0.0, 1.0)
+    }
+
     pub fn eval(&self, t: f64) -> f64 {
         let n = self.points.len().min(MAX_POINTS);
         if n < 2 {
@@ -59,21 +73,16 @@ impl Curve {
         }
         let [x0, y0] = self.points[i];
         let [x1, y1] = self.points[i + 1];
-        let h = (x1 - x0).max(1e-9);
-        let u = ((t - x0) / h).clamp(0.0, 1.0);
 
         match CurveMode::from_i32(self.mode) {
-            CurveMode::Linear => y0 + (y1 - y0) * u,
+            CurveMode::Linear => {
+                let h = (x1 - x0).max(1e-9);
+                let u = ((t - x0) / h).clamp(0.0, 1.0);
+                y0 + (y1 - y0) * u
+            }
             CurveMode::Smooth => {
                 let m = self.tangents();
-                let (m0, m1) = (m[i], m[i + 1]);
-                let u2 = u * u;
-                let u3 = u2 * u;
-                let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
-                let h10 = u3 - 2.0 * u2 + u;
-                let h01 = -2.0 * u3 + 3.0 * u2;
-                let h11 = u3 - u2;
-                (h00 * y0 + h10 * h * m0 + h01 * y1 + h11 * h * m1).clamp(0.0, 1.0)
+                Self::eval_segment_smooth([x0, y0], [x1, y1], m[i], m[i + 1], t)
             }
         }
     }
@@ -98,10 +107,12 @@ impl Curve {
                 x0 + (v - y0).clamp(0.0, dy) / dy * (x1 - x0)
             }
             CurveMode::Smooth => {
+                let m = self.tangents();
+                let (m0, m1) = (m[i], m[i + 1]);
                 let (mut lo, mut hi) = (x0, x1);
                 for _ in 0..40 {
                     let mid = (lo + hi) * 0.5;
-                    if self.eval(mid) < v {
+                    if Self::eval_segment_smooth([x0, y0], [x1, y1], m0, m1, mid) < v {
                         lo = mid;
                     } else {
                         hi = mid;

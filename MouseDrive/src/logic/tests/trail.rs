@@ -46,7 +46,7 @@ fn pressure_limits_match_the_profile_in_both_directions() {
             (10000, 0.2),
         ] {
             tick(&mut s, &c, sign * (counts - previous), true, 4.0);
-            let frame = s.output_frame(&c.tuning, 0);
+            let frame = s.output_frame(&c, 0);
             println!(
                 "steer={:.1}% brake={:.1}% floor={:.1}%",
                 frame.steering * 100.0,
@@ -134,6 +134,7 @@ fn example_uses_the_final_steering_without_changing_gas_or_steering() {
             throttle_pressed: true,
             brake_pressed: true,
             dt_ms: 4.0,
+            ..Default::default()
         };
         a.tick(&base, input);
         b.tick(&trail, input);

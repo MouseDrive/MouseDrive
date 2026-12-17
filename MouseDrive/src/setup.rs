@@ -32,15 +32,29 @@ pub struct AxisCaps {
     pub x: bool,
     pub y: bool,
     pub rz: bool,
+    pub z: bool,
+    pub rx: bool,
 }
 
 impl AxisCaps {
     pub fn missing(&self) -> Vec<&'static str> {
-        [(self.x, "X"), (self.y, "Y"), (self.rz, "Rz")]
-            .iter()
-            .filter(|(present, _)| !present)
-            .map(|(_, name)| *name)
-            .collect()
+        self.missing_for(false, false)
+    }
+
+    pub fn missing_for(&self, need_z: bool, need_rx: bool) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for (present, name) in [(self.x, "X"), (self.y, "Y"), (self.rz, "Rz")] {
+            if !present {
+                out.push(name);
+            }
+        }
+        if need_z && !self.z {
+            out.push("Z");
+        }
+        if need_rx && !self.rx {
+            out.push("Rx");
+        }
+        out
     }
 }
 
@@ -75,6 +89,8 @@ pub const REQUIRED_BUTTONS: i32 = 2;
 pub struct SetupReport {
     pub device_id: u32,
     pub buttons_required: i32,
+    pub clutch_required: bool,
+    pub handbrake_required: bool,
     pub dll_path: Option<PathBuf>,
     pub dll_error: Option<String>,
     pub alternate_dll: Option<PathBuf>,
@@ -143,7 +159,11 @@ impl SetupReport {
             .versions
             .map_or(CheckState::NotRun, |v| pass_or(v.matched, CheckState::Warn));
         let axes = self.axes.map_or(CheckState::NotRun, |a| {
-            pass_or(a.missing().is_empty(), CheckState::Fail)
+            pass_or(
+                a.missing_for(self.clutch_required, self.handbrake_required)
+                    .is_empty(),
+                CheckState::Fail,
+            )
         });
         let buttons = self.buttons.map_or(CheckState::NotRun, |n| {
             pass_or(n >= self.buttons_required, CheckState::Fail)

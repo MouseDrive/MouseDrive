@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{ComboBox, DragValue, OpenUrl, RichText, Ui};
-use mousedrive::config::{Config, MOUSE_DPI_RANGE, UI_ZOOM_RANGE};
+use eframe::egui::{CollapsingHeader, ComboBox, DragValue, OpenUrl, RichText, Ui};
+use mousedrive::config::{Config, MOUSE_DPI_RANGE, Tuning, UI_ZOOM_RANGE, ranges};
 use mousedrive::control::{Command, Shared, Snapshot};
 use mousedrive::input::{self, DeviceFilter, MouseInfo};
 use mousedrive::status::Cue;
@@ -20,6 +20,7 @@ const GAME_GUIDE_URL: &str = "https://github.com/MouseDrive/MouseDrive#in-game-s
 pub const LOOP_INTERVALS_MS: [i32; 6] = [1, 2, 4, 5, 8, 10];
 const MOUSE_COMBO_WIDTH: f32 = 220.0;
 const SHOW_VJOY_DEVICE: bool = cfg!(windows);
+const SHOW_CURSOR_LOCK: bool = cfg!(windows);
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Section {
@@ -178,6 +179,15 @@ fn mouse(
             &mut cfg.input_sink_enabled,
             d.input_sink_enabled,
         );
+        if SHOW_CURSOR_LOCK {
+            check_row(
+                ui,
+                cx,
+                (s.cursor_lock, s.tip_cursor_lock),
+                &mut cfg.cursor_lock_enabled,
+                d.cursor_lock_enabled,
+            );
+        }
     });
     if !cfg.input_sink_enabled {
         ui.label(RichText::new(s.input_sink_off_warn).color(ui.visuals().error_fg_color));
@@ -235,14 +245,10 @@ pub fn mouse_label(device: &str, mice: &[MouseInfo], all: &str) -> String {
 fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
     let (s, d) = (cx.s, Config::default());
     grid(ui, "gen_keys", |ui| {
-        key_row(
-            ui,
-            cx,
-            binder,
-            (KeyField::Capture, s.key_capture),
-            &mut cfg.capture_toggle_key,
-            false,
-        );
+        key_row(ui, cx, binder, KeyField::Capture, cfg, false);
+        key_row(ui, cx, binder, KeyField::Throttle, cfg, false);
+        key_row(ui, cx, binder, KeyField::Brake, cfg, false);
+        key_row(ui, cx, binder, KeyField::Recenter, cfg, true);
         check_row(
             ui,
             cx,
@@ -251,35 +257,77 @@ fn keys(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
             d.gear_keys_enabled,
         );
         if cfg.gear_keys_enabled {
-            key_row(
-                ui,
-                cx,
-                binder,
-                (KeyField::GearUp, s.key_gear_up),
-                &mut cfg.gear_up_key,
-                false,
-            );
-            key_row(
-                ui,
-                cx,
-                binder,
-                (KeyField::GearDown, s.key_gear_down),
-                &mut cfg.gear_down_key,
-                false,
-            );
+            key_row(ui, cx, binder, KeyField::GearUp, cfg, false);
+            key_row(ui, cx, binder, KeyField::GearDown, cfg, false);
         }
-        key_row(
-            ui,
-            cx,
-            binder,
-            (KeyField::Ab, s.key_ab),
-            &mut cfg.ab_toggle_key,
-            true,
-        );
+        key_row(ui, cx, binder, KeyField::Ab, cfg, true);
     });
     if binder.timed_out() {
         ui.label(RichText::new(s.key_timed_out).color(ui.visuals().warn_fg_color));
     }
+    CollapsingHeader::new(s.sec_extra_axes)
+        .id_salt("extra_axes_keys")
+        .show(ui, |ui| extra_axes_ui(ui, cx, cfg, binder));
+}
+
+fn extra_axes_ui(ui: &mut Ui, cx: &Cx, cfg: &mut Config, binder: &mut KeyBinder) {
+    let (s, dt) = (cx.s, Tuning::default());
+    grid(ui, "gen_extra_axes_keys", |ui| {
+        key_row(ui, cx, binder, KeyField::Clutch, cfg, true);
+        key_row(ui, cx, binder, KeyField::ClutchBite, cfg, true);
+        key_row(ui, cx, binder, KeyField::Handbrake, cfg, true);
+    });
+    grid(ui, "gen_extra_axes_tune", |ui| {
+        let t = &mut cfg.tuning;
+        let clutch_ramp = Param::new(
+            s.clutch_ramp_ms,
+            s.tip_clutch_ramp_ms,
+            f64::from(dt.clutch_ramp_ms),
+            ranges::span(&ranges::CLUTCH_RAMP_MS),
+            Fmt::Num(0),
+        );
+        param_row_i32(ui, cx, &clutch_ramp, &mut t.clutch_ramp_ms);
+        let clutch_rel = Param::new(
+            s.clutch_release_ms,
+            s.tip_clutch_release_ms,
+            f64::from(dt.clutch_release_ms),
+            ranges::span(&ranges::CLUTCH_RELEASE_MS),
+            Fmt::Num(0),
+        );
+        param_row_i32(ui, cx, &clutch_rel, &mut t.clutch_release_ms);
+        let bite = Param::new(
+            s.clutch_bite_point,
+            s.tip_clutch_bite_point,
+            dt.clutch_bite_point,
+            ranges::CLUTCH_BITE_POINT,
+            Fmt::PCT0,
+        );
+        param_row(ui, cx, &bite, &mut t.clutch_bite_point);
+        let hb_ramp = Param::new(
+            s.handbrake_ramp_ms,
+            s.tip_handbrake_ramp_ms,
+            f64::from(dt.handbrake_ramp_ms),
+            ranges::span(&ranges::HANDBRAKE_RAMP_MS),
+            Fmt::Num(0),
+        );
+        param_row_i32(ui, cx, &hb_ramp, &mut t.handbrake_ramp_ms);
+        let hb_rel = Param::new(
+            s.handbrake_release_ms,
+            s.tip_handbrake_release_ms,
+            f64::from(dt.handbrake_release_ms),
+            ranges::span(&ranges::HANDBRAKE_RELEASE_MS),
+            Fmt::Num(0),
+        );
+        param_row_i32(ui, cx, &hb_rel, &mut t.handbrake_release_ms);
+        let hb_max = Param::new(
+            s.handbrake_max,
+            s.tip_handbrake_max,
+            dt.handbrake_max_output,
+            ranges::HANDBRAKE_MAX_OUTPUT,
+            Fmt::PCT0,
+        );
+        param_row(ui, cx, &hb_max, &mut t.handbrake_max_output);
+    });
 }
 
 fn feedback(ui: &mut Ui, cx: &Cx, cfg: &mut Config, shared: &Shared) {

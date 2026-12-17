@@ -7,6 +7,7 @@ shared mouse settings and steering speed limit alone.
 
 | Profile | Behavior |
 | --- | --- |
+| [Smooth-Center](Smooth-Center.toml) | Linear steering with a 100 ms return when you press the recenter key |
 | [Dynamic](Dynamic.toml) | Linear steering with smaller corrections at low mouse speed and quicker turns at high mouse speed |
 | [ACC-Speed](ACC-Speed.toml) | Linear steering with less sensitivity at high vehicle speeds in Assetto Corsa Competizione on Windows |
 | [ACC-Dynamic](ACC-Dynamic.toml) | Both gains together. Without live speed data this settles to Dynamic |
@@ -16,6 +17,35 @@ shared mouse settings and steering speed limit alone.
 | [Adaptive-Expo-Kontra-Trail](Adaptive-Expo-Kontra-Trail.toml) | Same steering and throttle as Adaptive-Expo-Kontra with a steering-dependent brake ceiling |
 | [Adaptive-Expo-Kontra-Trail-Damping](Adaptive-Expo-Kontra-Trail-Damping.toml) | Same settings as Adaptive-Expo-Kontra-Trail plus 8 ms of damping |
 | [Custom-EMA](Custom-EMA.toml) | A symmetric custom response followed by 13.9 ms exponential smoothing |
+
+## Controls and optional axes
+
+Under Settings → Keys, bind throttle, brake and recenter. Expand Clutch and
+handbrake to assign a full clutch key, a bite-point key or a handbrake key.
+The clutch uses vJoy Z or uinput ABS_Z. The handbrake uses vJoy Rx or
+uinput ABS_RX. Enable the corresponding axes in vJoy before using them.
+Key bindings and the optional Windows cursor lock apply to all profiles.
+Bindings default to left click, right click and middle click for throttle,
+brake and recenter. Both extra axes are off until bound.
+
+The following settings go at the top of a profile, before any TOML table.
+The values shown are the defaults. Ramp times are for full axis travel.
+
+```toml
+steering_recenter_ms = 0
+clutch_ramp_ms = 80
+clutch_release_ms = 120
+clutch_bite_point = 0.45
+handbrake_ramp_ms = 40
+handbrake_release_ms = 60
+handbrake_max_output = 1.0
+```
+
+Full clutch takes priority over the bite point. A/B and pending profile
+changes wait for active pedals to return to zero during capture.
+Recenter time is 0–500 ms. Zero resets instantly. A timed return respects
+damping and the final rate limit, so the actual time can be longer.
+CSV exports append `clutch_out` and `handbrake_out` after `steering_gain`.
 
 ## How layers work
 
@@ -51,7 +81,7 @@ Both sensitivity settings default to off. They multiply only new mouse
 motion, before the spring and response curve. With variable sensitivity,
 moving the mouse back the same distance at another speed may not center
 the wheel. Use recenter if needed. Compare the three profiles above against
-Default. Monitor CSV exports append `speed_kmh` (blank if unavailable)
+Default. Monitor CSV exports include `speed_kmh` (blank if unavailable)
 and `steering_gain` (combined multiplier, excluding base sensitivity).
 
 The app applies each stage once. The speed limit acts on the final steering

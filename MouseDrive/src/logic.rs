@@ -95,6 +95,9 @@ pub struct TickInput {
     pub counts_x: i64,
     pub throttle_pressed: bool,
     pub brake_pressed: bool,
+    pub clutch_pressed: bool,
+    pub clutch_bite_pressed: bool,
+    pub handbrake_pressed: bool,
     pub dt_ms: f64,
 }
 
@@ -160,6 +163,7 @@ const SPRING_STRENGTH_MAX: f64 = 1.0;
 struct ModeBlend {
     from: f64,
     elapsed_ms: f64,
+    duration_ms: f64,
 }
 
 fn all_finite(values: &[f64]) -> bool {
@@ -218,6 +222,9 @@ pub struct MouseDriveState {
     pub throttle_phase: f64,
     pub throttle_dir: RampDir,
 
+    pub clutch: f64,
+    pub handbrake: f64,
+
     pub brake: f64,
     pub brake_state: BrakeState,
     pub brake_floor: f64,
@@ -257,6 +264,8 @@ impl MouseDriveState {
             throttle_target: 0.0,
             throttle_phase: 0.0,
             throttle_dir: RampDir::Hold,
+            clutch: 0.0,
+            handbrake: 0.0,
             brake: 0.0,
             brake_state: BrakeState::Idle,
             brake_floor: 0.0,
@@ -288,6 +297,21 @@ impl MouseDriveState {
         self.update_steering(config, input.counts_x, dt_ms, speed_kmh);
         self.update_throttle(&config.tuning, input.throttle_pressed, dt_ms);
         self.update_brake(&config.tuning, input.brake_pressed, dt_ms);
+        if config.clutch_enabled() {
+            self.update_clutch(
+                &config.tuning,
+                input.clutch_pressed,
+                input.clutch_bite_pressed,
+                dt_ms,
+            );
+        } else {
+            self.clutch = 0.0;
+        }
+        if config.handbrake_enabled() {
+            self.update_handbrake(&config.tuning, input.handbrake_pressed, dt_ms);
+        } else {
+            self.handbrake = 0.0;
+        }
     }
 
     pub fn reset(&mut self) {
@@ -309,6 +333,21 @@ impl MouseDriveState {
         self.mode_blend = None;
     }
 
+    pub fn recenter(&mut self, duration_ms: i32) {
+        if duration_ms <= 0 || self.steering_filtered.abs() < 1e-6 {
+            self.reset_steering();
+            return;
+        }
+        let from = self.steering_filtered;
+        self.reset_steering();
+        self.steering_filtered = from;
+        self.mode_blend = Some(ModeBlend {
+            from,
+            elapsed_ms: 0.0,
+            duration_ms: f64::from(duration_ms),
+        });
+    }
+
     pub fn repair_non_finite(&mut self) -> bool {
         let steering_ok = all_finite(&[
             self.steering,
@@ -319,9 +358,12 @@ impl MouseDriveState {
         ]) && self.adaptive.is_finite()
             && self.damper.is_finite()
             && self.sensitivity.is_finite()
-            && self
-                .mode_blend
-                .is_none_or(|b| b.from.is_finite() && b.elapsed_ms.is_finite());
+            && self.mode_blend.is_none_or(|b| {
+                b.from.is_finite()
+                    && b.elapsed_ms.is_finite()
+                    && b.duration_ms.is_finite()
+                    && b.duration_ms > 0.0
+            });
         if !steering_ok {
             self.sensitivity = Default::default();
             self.reset_steering();
@@ -329,6 +371,11 @@ impl MouseDriveState {
         let throttle_ok = all_finite(&[self.throttle, self.throttle_target, self.throttle_phase]);
         if !throttle_ok {
             self.reset_throttle();
+        }
+        let aux_ok = all_finite(&[self.clutch, self.handbrake]);
+        if !aux_ok {
+            self.clutch = 0.0;
+            self.handbrake = 0.0;
         }
         let brake_ok = all_finite(&[
             self.brake,
@@ -342,7 +389,7 @@ impl MouseDriveState {
         if !brake_ok {
             self.reset_brake();
         }
-        !(steering_ok && throttle_ok && brake_ok)
+        !(steering_ok && throttle_ok && aux_ok && brake_ok)
     }
 
     fn reset_throttle(&mut self) {
@@ -377,6 +424,7 @@ impl MouseDriveState {
                 self.mode_blend = Some(ModeBlend {
                     from: self.steering_filtered,
                     elapsed_ms: 0.0,
+                    duration_ms: MODE_BLEND_MS,
                 });
             }
             self.damper.reset();
@@ -406,6 +454,7 @@ impl MouseDriveState {
         self.mode_blend = (to != SteeringMode::Filtered).then_some(ModeBlend {
             from: self.steering_filtered,
             elapsed_ms: 0.0,
+            duration_ms: MODE_BLEND_MS,
         });
     }
 
@@ -413,7 +462,12 @@ impl MouseDriveState {
         self.brake_state == BrakeState::Idle
             && !input.throttle_pressed
             && !input.brake_pressed
+            && !input.clutch_pressed
+            && !input.clutch_bite_pressed
+            && !input.handbrake_pressed
             && self.throttle < THROTTLE_IDLE
+            && self.clutch < THROTTLE_IDLE
+            && self.handbrake < THROTTLE_IDLE
     }
 
     pub fn steering_output(&self) -> f64 {
@@ -428,11 +482,17 @@ impl MouseDriveState {
         (self.brake * t.brake_max_output).clamp(0.0, 1.0)
     }
 
-    pub fn output_frame(&self, t: &Tuning, buttons: u32) -> OutputFrame {
+    pub fn output_frame(&self, config: &Config, buttons: u32) -> OutputFrame {
         OutputFrame {
             steering: self.steering_output(),
             throttle: self.throttle.clamp(0.0, 1.0),
-            brake: self.brake_output(t),
+            brake: self.brake_output(&config.tuning),
+            clutch: config
+                .clutch_enabled()
+                .then_some(self.clutch.clamp(0.0, 1.0)),
+            handbrake: config
+                .handbrake_enabled()
+                .then_some(self.handbrake.clamp(0.0, 1.0)),
             buttons,
         }
     }
@@ -553,7 +613,7 @@ impl MouseDriveState {
             return shaped;
         };
         blend.elapsed_ms += dt_ms;
-        let k = blend.elapsed_ms / MODE_BLEND_MS;
+        let k = blend.elapsed_ms / blend.duration_ms.max(1.0);
         if k >= 1.0 {
             self.mode_blend = None;
             return shaped;
@@ -737,5 +797,54 @@ impl MouseDriveState {
         if self.brake_state == BrakeState::Idle {
             self.brake = 0.0;
         }
+    }
+
+    fn update_clutch(&mut self, t: &Tuning, pressed: bool, bite: bool, dt_ms: f64) {
+        let target = if pressed {
+            1.0
+        } else if bite {
+            t.clutch_bite_point.clamp(0.0, 0.95)
+        } else {
+            0.0
+        };
+        self.clutch = linear_ramp(
+            self.clutch,
+            target,
+            dt_ms,
+            t.clutch_ramp_ms,
+            t.clutch_release_ms,
+        )
+        .clamp(0.0, 1.0);
+    }
+
+    fn update_handbrake(&mut self, t: &Tuning, pressed: bool, dt_ms: f64) {
+        let target = if pressed {
+            t.handbrake_max_output.clamp(0.1, 1.0)
+        } else {
+            0.0
+        };
+        self.handbrake = linear_ramp(
+            self.handbrake,
+            target,
+            dt_ms,
+            t.handbrake_ramp_ms,
+            t.handbrake_release_ms,
+        )
+        .clamp(0.0, 1.0);
+    }
+}
+
+fn linear_ramp(current: f64, target: f64, dt_ms: f64, rise_ms: i32, fall_ms: i32) -> f64 {
+    let step = if target > current {
+        dt_ms / f64::from(rise_ms.max(1))
+    } else if target < current {
+        dt_ms / f64::from(fall_ms.max(1))
+    } else {
+        return target;
+    };
+    if (target - current).abs() <= step {
+        target
+    } else {
+        current + (target - current).signum() * step
     }
 }

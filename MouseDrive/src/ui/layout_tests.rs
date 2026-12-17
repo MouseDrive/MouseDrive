@@ -109,6 +109,49 @@ fn dashboard_actions_fit_and_monitor_opens_in_both_layouts() {
 }
 
 #[test]
+fn optional_pedals_and_key_conflicts_are_visible_in_both_languages() {
+    use super::keybind::{KeyField, conflicts_for};
+    for language in [0, 1] {
+        let ctx = Context::default();
+        let mut app = app(language);
+        let size = vec2(1180., 820.);
+        let s = app.cx().s;
+        assert_eq!(
+            widgets::key_text(s, mousedrive::keys::VK_LBUTTON),
+            s.pill_lmb
+        );
+        assert_eq!(
+            widgets::key_text(s, mousedrive::keys::VK_RBUTTON),
+            s.pill_rmb
+        );
+        let cfg = app.session.config_mut();
+        cfg.clutch_key = 65;
+        cfg.handbrake_key = 66;
+        cfg.throttle_key = 65;
+        cfg.gear_keys_enabled = false;
+        cfg.gear_up_key = 65;
+        assert_eq!(conflicts_for(cfg, KeyField::Throttle), [KeyField::Clutch]);
+        assert!(conflicts_for(cfg, KeyField::ClutchBite).is_empty());
+        let _ = draw(&ctx, &mut app, size, vec![]);
+        let output = draw(&ctx, &mut app, size, vec![]);
+        visible(&output, s.g_clutch);
+        visible(&output, s.g_handbrake);
+        app.tab = Tab::General;
+        app.section = general_tab::Section::Keys;
+        let _ = draw(&ctx, &mut app, size, vec![]);
+        let output = draw(&ctx, &mut app, size, vec![]);
+        visible(&output, s.key_recenter);
+        let pos = visible(&output, s.sec_extra_axes);
+        click(&ctx, &mut app, size, pos);
+        for _ in 0..15 {
+            let _ = draw(&ctx, &mut app, size, vec![]);
+        }
+        let output = draw(&ctx, &mut app, size, vec![]);
+        visible(&output, s.key_clutch_bite);
+    }
+}
+
+#[test]
 fn setup_request_is_consumed_once_and_keeps_the_profile() {
     let mut app = app(0);
     let cfg = app.session.config().clone();

@@ -4,11 +4,10 @@ use crate::bind::{BindHelper, BindPhase, BindTarget};
 use crate::config::{Config, Tuning};
 use crate::diagnostics::{LatencyStats, LatencySummary, LoopStats, LoopSummary, RateMeter};
 use crate::input::{DeviceFilter, InputCounters, MouseButton};
-use crate::keys::{UNBOUND, VK_LBUTTON, VK_RBUTTON};
+use crate::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use crate::logic::{MouseDriveState, STEERING_RANGE, TickInput};
 use crate::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP, OutputFrame};
 use crate::priority::{Priorities, ThreadPriority};
-use crate::setup::REQUIRED_BUTTONS;
 use crate::status::{
     AppStatus, Cue, CuePlanner, Health, SessionState, StatusInputs, derive_status,
 };
@@ -23,6 +22,7 @@ const HEALTH_WINDOW_MS: f64 = 1000.0;
 const LOOP_STATS_WINDOW: usize = 1000;
 const NANOS_PER_MS: f64 = 1_000_000.0;
 const RESUME_SETTLE_MS: f64 = 1500.0;
+const CURSOR_LOCK_CHECK_MS: f64 = 50.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbSide {
@@ -53,6 +53,7 @@ enum Pending {
 struct KeyEdges {
     capture: bool,
     ab: bool,
+    recenter: bool,
 }
 
 pub(crate) struct Engine {
@@ -77,6 +78,9 @@ pub(crate) struct Engine {
     desktop: DesktopWatch,
     session: SessionState,
     settle_left_ms: f64,
+    cursor_lock_target: crate::platform::CursorLockTarget,
+    cursor_locked: bool,
+    cursor_lock_elapsed_ms: f64,
     stuck_releases: u64,
     telemetry_dropped: u64,
     conn: ConnectionManager,
@@ -107,11 +111,18 @@ fn device_id(c: &Config) -> u32 {
     c.vjoy_device_id.clamp(1, 16) as u32
 }
 
-fn buttons_required(c: &Config) -> i32 {
-    if c.gear_keys_enabled {
-        REQUIRED_BUTTONS
-    } else {
-        0
+fn pedal_down(
+    vk: i32,
+    left: bool,
+    right: bool,
+    keyboard_busy: bool,
+    key_down: impl FnOnce(i32) -> bool,
+) -> bool {
+    match vk {
+        VK_LBUTTON => left,
+        VK_RBUTTON => right,
+        UNBOUND => false,
+        other => !keyboard_busy && key_down(other),
     }
 }
 
@@ -129,7 +140,12 @@ fn validated(mut config: Config, last: &[&'static str]) -> (Config, Vec<&'static
 impl Engine {
     pub(crate) fn new(config: Config, epoch: u64, options: Options) -> Self {
         let (config, corrected_fields) = validated(config, &[]);
-        let conn = ConnectionManager::new(device_id(&config), buttons_required(&config));
+        let conn = ConnectionManager::new(
+            device_id(&config),
+            config.buttons_required(),
+            config.clutch_enabled(),
+            config.handbrake_enabled(),
+        );
         Self {
             config,
             seen_epoch: epoch,
@@ -152,6 +168,9 @@ impl Engine {
             desktop: DesktopWatch::default(),
             session: SessionState::Active,
             settle_left_ms: 0.0,
+            cursor_lock_target: crate::platform::CursorLockTarget::default(),
+            cursor_locked: false,
+            cursor_lock_elapsed_ms: CURSOR_LOCK_CHECK_MS,
             stuck_releases: 0,
             telemetry_dropped: 0,
             conn,
@@ -206,6 +225,7 @@ impl Engine {
         }
         self.watch_session(io);
         self.poll_hotkeys(io, shared);
+        self.update_cursor_lock(dt_ms, io);
         self.conn.poll(now_ms, io);
         self.publish_setup(shared);
         let input = self.read_input(dt_ms, io);
@@ -288,8 +308,13 @@ impl Engine {
     fn apply_side_effects(&mut self, io: &mut impl ControlIo, now_ms: f64) {
         let c = &self.config;
         io.apply_input_settings(c.input_sink_enabled, &c.mouse_device);
-        self.conn
-            .set_target(device_id(c), buttons_required(c), now_ms);
+        self.conn.set_target(
+            device_id(c),
+            c.buttons_required(),
+            c.clutch_enabled(),
+            c.handbrake_enabled(),
+            now_ms,
+        );
     }
 
     fn apply_pending(&mut self, shared: &Shared, io: &mut impl ControlIo, input: &TickInput) {
@@ -375,6 +400,9 @@ impl Engine {
             return;
         }
         self.restart_input(io);
+        if !session.is_active() {
+            self.reset_cursor_lock(io);
+        }
         if session.is_active() {
             self.settle_left_ms = RESUME_SETTLE_MS;
             io.request_register();
@@ -398,6 +426,48 @@ impl Engine {
         self.keys.ab = ab_down;
     }
 
+    fn reset_cursor_lock(&mut self, io: &mut impl ControlIo) {
+        self.cursor_lock_target.reset();
+        if self.cursor_locked {
+            io.set_cursor_lock(None);
+            self.cursor_locked = false;
+        }
+        self.cursor_lock_elapsed_ms = CURSOR_LOCK_CHECK_MS;
+    }
+
+    fn update_cursor_lock(&mut self, dt_ms: f64, io: &mut impl ControlIo) {
+        if !self.config.cursor_lock_enabled
+            || !self.capture
+            || !self.session.is_active()
+            || self.bind.is_some()
+        {
+            self.reset_cursor_lock(io);
+            return;
+        }
+        self.cursor_lock_elapsed_ms += dt_ms;
+        if self.cursor_lock_elapsed_ms < CURSOR_LOCK_CHECK_MS {
+            return;
+        }
+        self.cursor_lock_elapsed_ms = 0.0;
+        if !io.input_desktop_active() {
+            self.cursor_lock_target.reset();
+            if self.cursor_locked {
+                io.set_cursor_lock(None);
+                self.cursor_locked = false;
+            }
+            return;
+        }
+        let target = self.cursor_lock_target.resolve_with(
+            |id| io.window_exists(id),
+            || io.foreground_window_id(),
+            || io.foreground_window(),
+        );
+        if target.is_some() || self.cursor_locked {
+            io.set_cursor_lock(target);
+            self.cursor_locked = target.is_some();
+        }
+    }
+
     fn toggle_capture(&mut self, io: &mut impl ControlIo) {
         if self.bind.is_some() {
             self.finish_bind(io);
@@ -411,6 +481,9 @@ impl Engine {
             return;
         }
         self.capture = on;
+        if !on {
+            self.reset_cursor_lock(io);
+        }
         self.restart_input(io);
         self.marker = if on {
             Marker::CaptureOn
@@ -434,6 +507,7 @@ impl Engine {
         if self.bind.is_none() {
             self.capture_before_bind = self.capture;
         }
+        self.reset_cursor_lock(io);
         self.set_capture(false, io);
         self.bind = Some(BindHelper::new(target));
     }
@@ -445,7 +519,7 @@ impl Engine {
     }
 
     fn recenter(&mut self, io: &impl ControlIo) {
-        self.state.reset_steering();
+        self.state.recenter(self.config.tuning.steering_recenter_ms);
         self.mark_centered(io);
     }
 
@@ -470,9 +544,8 @@ impl Engine {
         }
         let counts = motion.counts;
         self.counts_total = self.counts_total.wrapping_add(counts);
-        if io.take_middle_click() && self.session.is_active() {
-            self.recenter(io);
-        }
+        let middle_clicked = io.take_middle_click();
+        self.check_recenter(middle_clicked, io);
         self.check_stuck_buttons(dt_ms, io);
         let counters = io.input_counters();
         let new_events = counters.move_events.wrapping_sub(self.counters.move_events);
@@ -485,11 +558,34 @@ impl Engine {
                 ..TickInput::default()
             };
         }
+        let c = &self.config;
+        let pressed = |vk| pedal_down(vk, left, right, self.keyboard_busy, |key| io.key_down(key));
         TickInput {
             counts_x: counts,
-            throttle_pressed: left,
-            brake_pressed: right,
+            throttle_pressed: pressed(c.throttle_key),
+            brake_pressed: pressed(c.brake_key),
+            clutch_pressed: pressed(c.clutch_key),
+            clutch_bite_pressed: pressed(c.clutch_bite_key),
+            handbrake_pressed: pressed(c.handbrake_key),
             dt_ms,
+        }
+    }
+
+    fn check_recenter(&mut self, middle_clicked: bool, io: &impl ControlIo) {
+        let key = self.config.recenter_key;
+        if key == VK_MBUTTON {
+            self.keys.recenter = false;
+            if middle_clicked && !self.keyboard_busy && self.session.is_active() {
+                self.recenter(io);
+            }
+        } else if key != UNBOUND {
+            let down = io.key_down(key);
+            if down && !self.keys.recenter && !self.keyboard_busy && self.session.is_active() {
+                self.recenter(io);
+            }
+            self.keys.recenter = down;
+        } else {
+            self.keys.recenter = false;
         }
     }
 
@@ -536,12 +632,20 @@ impl Engine {
         }
     }
 
+    fn neutral_frame(&self) -> OutputFrame {
+        OutputFrame {
+            clutch: self.config.clutch_enabled().then_some(0.0),
+            handbrake: self.config.handbrake_enabled().then_some(0.0),
+            ..OutputFrame::NEUTRAL
+        }
+    }
+
     fn next_frame(&mut self, input: TickInput, dt_ms: f64, io: &mut impl ControlIo) -> OutputFrame {
         self.state
             .tick_with_speed(&self.config, input, self.speed_kmh);
         self.repair_state();
         if !self.session.is_active() {
-            return OutputFrame::NEUTRAL;
+            return self.neutral_frame();
         }
         if let Some(frame) = self.bind_frame(dt_ms, io) {
             return frame;
@@ -550,10 +654,10 @@ impl Engine {
             return OutputFrame::test_pattern(self.tick_count);
         }
         if !self.capture {
-            return OutputFrame::NEUTRAL;
+            return self.neutral_frame();
         }
         let buttons = self.gear_buttons(io);
-        self.state.output_frame(&self.config.tuning, buttons)
+        self.state.output_frame(&self.config, buttons)
     }
 
     fn repair_state(&mut self) {
@@ -586,7 +690,13 @@ impl Engine {
         let was_countdown = matches!(helper.phase(), BindPhase::Countdown(_));
         helper.advance(dt_ms);
         let phase = helper.phase();
-        let frame = helper.frame();
+        let mut frame = helper.frame();
+        if self.config.clutch_enabled() && frame.clutch.is_none() {
+            frame.clutch = Some(0.0);
+        }
+        if self.config.handbrake_enabled() && frame.handbrake.is_none() {
+            frame.handbrake = Some(0.0);
+        }
         if was_countdown && matches!(phase, BindPhase::Sweep(_)) {
             self.play(io, Cue::Bind);
         }
@@ -704,6 +814,8 @@ impl Engine {
             brake_pressed: input.brake_pressed,
             brake_floor: (s.brake_floor * brake_scale) as f32,
             brake_out: frame.brake as f32,
+            clutch_out: frame.clutch.unwrap_or(0.0) as f32,
+            handbrake_out: frame.handbrake.unwrap_or(0.0) as f32,
             brake_phase: s.brake_phase(),
             capture: self.capture,
             marker,
@@ -729,6 +841,8 @@ impl Engine {
             throttle_target: s.throttle_target,
             throttle_pressed: input.throttle_pressed,
             brake_pressed: input.brake_pressed,
+            clutch_pressed: input.clutch_pressed || input.clutch_bite_pressed,
+            handbrake_pressed: input.handbrake_pressed,
             brake_floor: s.brake_floor * self.config.tuning.brake_max_output,
             brake_phase: s.brake_phase(),
             loop_summary: self.loop_summary,
@@ -767,4 +881,18 @@ fn session_change_note(session: SessionState) -> &'static str {
             "oturum etkin değil (başka bir kullanıcı ya da konsol önde); girdi duraklatıldı, oyuna nötr değerler gidiyor"
         }
     }
+}
+
+#[test]
+fn pedal_bindings_use_raw_buttons_and_suppress_keys_during_editing() {
+    for busy in [false, true] {
+        for (vk, expected) in [(VK_LBUTTON, true), (VK_RBUTTON, false), (UNBOUND, false)] {
+            assert_eq!(
+                pedal_down(vk, true, false, busy, |_| unreachable!()),
+                expected
+            );
+        }
+    }
+    assert!(pedal_down(65, false, false, false, |key| key == 65));
+    assert!(!pedal_down(65, true, true, true, |_| unreachable!()));
 }

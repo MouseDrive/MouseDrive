@@ -7,7 +7,7 @@ use eframe::egui::{
     StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 use mousedrive::config::Config;
-use mousedrive::keys::{KeyLabel, key_label};
+use mousedrive::keys::{KeyLabel, VK_LBUTTON, VK_RBUTTON, key_label};
 
 use super::theme::{self, Palette, text_on};
 use crate::lang::{Lang, Strings, fill, parse_num};
@@ -407,6 +407,12 @@ pub fn steering_bar(
 }
 
 pub fn key_text(s: &Strings, vk: i32) -> String {
+    if vk == VK_LBUTTON {
+        return s.pill_lmb.to_string();
+    }
+    if vk == VK_RBUTTON {
+        return s.pill_rmb.to_string();
+    }
     match key_label(vk) {
         KeyLabel::Unbound => s.key_none.to_string(),
         KeyLabel::Mouse(n) => fill(s.mouse_button, &[("n", &n.to_string())]),

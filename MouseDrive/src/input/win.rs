@@ -10,9 +10,7 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{
-    GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
-};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::{
     GetRawInputData, GetRawInputDeviceInfoW, GetRawInputDeviceList, GetRegisteredRawInputDevices,
     HRAWINPUT, MOUSE_MOVE_ABSOLUTE, RAWINPUT, RAWINPUTDEVICE, RAWINPUTDEVICELIST, RAWINPUTHEADER,
@@ -128,11 +126,9 @@ fn post_to_window(msg: u32) {
 }
 
 fn thread_main() {
-    // SAFETY: yalnız bu thread'in kimliği ve önceliği.
-    unsafe {
-        THREAD_ID.store(GetCurrentThreadId(), Ordering::Release);
-        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-    }
+    // SAFETY: yalnız bu thread'in kimliğini okur.
+    THREAD_ID.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
+    crate::platform::raise_current_thread_priority("girdi", &STATE.priority);
     let Some(hwnd) = create_window() else {
         crate::log::error("Raw Input penceresi oluşturulamadı");
         return;

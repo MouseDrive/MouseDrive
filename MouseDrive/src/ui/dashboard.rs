@@ -5,6 +5,7 @@ use eframe::egui::{
 };
 use mousedrive::config::Config;
 use mousedrive::control::Snapshot;
+use mousedrive::keys::{VK_LBUTTON, VK_RBUTTON};
 use mousedrive::logic::throttle_cut_factor;
 use mousedrive::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP};
 
@@ -59,6 +60,7 @@ fn pedals(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) -> Option<Action>
         gauge(ui, cx, snap, cfg, axis);
         ui.add_space(9.);
     }
+    extra_pedals(ui, cx, snap, cfg);
     gears(ui, cx, snap, cfg);
     ui.add_space(4.);
     ui.separator();
@@ -231,10 +233,44 @@ pub fn compact(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
             }
             gauge(ui, cx, snap, cfg, i);
         }
+        extra_pedals(ui, cx, snap, cfg);
     });
     ui.add_space(6.);
     ui.label(RichText::new(cx.s.learn_title).size(14.).color(theme::TEXT));
     theme::hint(ui, cx.s.learn_desc);
+}
+
+fn extra_pedals(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
+    for (enabled, name, value, marker, color, tip) in [
+        (
+            cfg.clutch_enabled(),
+            cx.s.g_clutch,
+            snap.frame.clutch,
+            Some(cfg.tuning.clutch_bite_point),
+            cx.pal.clutch,
+            cx.s.clutch_gauge_tip,
+        ),
+        (
+            cfg.handbrake_enabled(),
+            cx.s.g_handbrake,
+            snap.frame.handbrake,
+            None,
+            cx.pal.handbrake,
+            cx.s.handbrake_gauge_tip,
+        ),
+    ] {
+        if enabled {
+            let value = value.unwrap_or(0.);
+            ui.horizontal(|ui| {
+                ui.label(name).on_hover_text(tip);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.colored_label(color, cx.lang.pct(value, 0));
+                });
+            });
+            bar(ui, name, value, marker, color).on_hover_text(tip);
+            ui.add_space(6.);
+        }
+    }
 }
 
 // Show the physical button independently of the processed analog output.
@@ -279,13 +315,27 @@ fn gauge(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, axis: usize) {
         ui.label(RichText::new(name).size(16.).strong())
             .on_hover_text(tip);
         if axis != 0 && ui.available_width() > 183. {
-            let (key, pressed) = if axis == 1 {
-                (cx.s.pill_lmb, snap.throttle_pressed)
+            let pressed = if axis == 1 {
+                snap.throttle_pressed
             } else {
-                (cx.s.pill_rmb, snap.brake_pressed)
+                snap.brake_pressed
             };
             ui.add_space(4.);
-            mouse_input(ui, key, axis == 1, pressed, color);
+            let vk = if axis == 1 {
+                cfg.throttle_key
+            } else {
+                cfg.brake_key
+            };
+            if vk == VK_LBUTTON || vk == VK_RBUTTON {
+                let label = if vk == VK_LBUTTON {
+                    cx.s.pill_lmb
+                } else {
+                    cx.s.pill_rmb
+                };
+                mouse_input(ui, label, vk == VK_LBUTTON, pressed, color);
+            } else {
+                keycap(ui, &key_text(cx.s, vk), pressed.then_some(color));
+            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(

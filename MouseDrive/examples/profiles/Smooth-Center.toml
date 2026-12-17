@@ -1,0 +1,3 @@
+# Linear steering. Recenter over 100 ms before the final output rate limit.
+steering_mode = 0
+steering_recenter_ms = 100

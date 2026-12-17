@@ -1,5 +1,6 @@
 use super::*;
 
+mod controls;
 mod damping;
 mod sensitivity;
 mod trail;

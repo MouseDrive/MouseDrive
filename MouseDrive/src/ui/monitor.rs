@@ -27,7 +27,7 @@ const LMB_Y: (f64, f64) = (-1.35, -1.15);
 const RMB_Y: (f64, f64) = (-1.65, -1.45);
 const CSV_COLUMNS: &str = "seq,t_ms,counts_x,steering_raw,steering_out,throttle_pressed,\
 throttle_target,throttle_out,brake_pressed,brake_floor,brake_out,brake_phase,capture,marker,\
-speed_kmh,steering_gain";
+speed_kmh,steering_gain,clutch_out,handbrake_out";
 const EXPORT_PREFIX: &str = "mousedrive-monitor-";
 
 struct CsvMeta<'a> {
@@ -72,7 +72,7 @@ impl Default for Monitor {
     }
 }
 
-type Plotted = (f32, f32, f32, f32, bool, bool, bool);
+type Plotted = (f32, f32, f32, f32, f32, f32, bool, bool, bool);
 
 fn plotted(s: &Sample) -> Plotted {
     (
@@ -80,6 +80,8 @@ fn plotted(s: &Sample) -> Plotted {
         s.steering_out,
         s.throttle_out,
         s.brake_out,
+        s.clutch_out,
+        s.handbrake_out,
         s.throttle_pressed,
         s.brake_pressed,
         s.marker != Marker::None,
@@ -346,7 +348,7 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
     for s in samples {
         let _ = writeln!(
             out,
-            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{:?},{},{},{},{},{},{}",
             s.seq,
             s.t_ms,
             s.counts_x,
@@ -362,7 +364,9 @@ fn csv_text(samples: &[Sample], meta: &CsvMeta) -> String {
             flag(s.capture),
             marker_label(s.marker),
             s.speed_kmh.map(|v| v.to_string()).unwrap_or_default(),
-            s.steering_gain
+            s.steering_gain,
+            s.clutch_out,
+            s.handbrake_out
         );
     }
     out
@@ -418,7 +422,7 @@ fn button_trace<'a>(
 
 fn traces<'a>(samples: &[Sample], window: (f64, f64), cx: &Cx, weak: Color32) -> Vec<Line<'a>> {
     let s = cx.s;
-    vec![
+    let mut lines = vec![
         Line::new(s.tr_steer_raw, trace(samples, window, |x| x.steering_raw)).color(weak),
         Line::new(s.tr_steer_out, trace(samples, window, |x| x.steering_out))
             .color(cx.pal.accent)
@@ -441,7 +445,23 @@ fn traces<'a>(samples: &[Sample], window: (f64, f64), cx: &Cx, weak: Color32) ->
         )
         .color(cx.pal.brake)
         .style(LineStyle::dashed_loose()),
-    ]
+    ];
+    if samples.iter().any(|x| x.clutch_out > 0.0) {
+        lines.push(
+            Line::new(s.tr_clutch, trace(samples, window, |x| x.clutch_out))
+                .color(cx.pal.clutch)
+                .width(1.5_f32),
+        );
+    }
+    if samples.iter().any(|x| x.handbrake_out > 0.0) {
+        lines.push(
+            Line::new(s.tr_handbrake, trace(samples, window, |x| x.handbrake_out))
+                .color(cx.pal.handbrake)
+                .width(1.5_f32)
+                .style(LineStyle::dashed_loose()),
+        );
+    }
+    lines
 }
 
 fn marker_name(marker: Marker, cx: &Cx) -> Option<&'static str> {
@@ -476,6 +496,8 @@ mod tests {
             },
             Sample {
                 speed_kmh: Some(200.),
+                clutch_out: 0.45,
+                handbrake_out: 1.,
                 steering_gain: 0.6,
                 ..Default::default()
             },
@@ -489,8 +511,8 @@ mod tests {
         let csv = csv_text(&rows, &meta);
         let mut data = csv.lines().filter(|line| !line.starts_with('#'));
         let header = data.next().unwrap();
-        assert!(header.ends_with("marker,speed_kmh,steering_gain"));
-        for suffix in [",,1", ",0,0.8", ",200,0.6"] {
+        assert!(header.ends_with("marker,speed_kmh,steering_gain,clutch_out,handbrake_out"));
+        for suffix in [",,1,0,0", ",0,0.8,0,0", ",200,0.6,0.45,1"] {
             let row = data.next().unwrap();
             assert_eq!(row.split(',').count(), header.split(',').count());
             assert!(row.ends_with(suffix));
