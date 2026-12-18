@@ -4,6 +4,8 @@ mod error;
 mod install;
 mod net;
 mod relaunch;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};

@@ -2,6 +2,7 @@ use super::*;
 
 mod controls;
 mod damping;
+mod pedals;
 mod sensitivity;
 mod speed_brake;
 mod trail;

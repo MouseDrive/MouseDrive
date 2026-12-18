@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
 
 pub mod ranges;
+#[cfg(test)]
+mod tests;
 
 use std::fmt;
 use std::path::{Path, PathBuf};

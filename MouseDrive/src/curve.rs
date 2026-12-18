@@ -1,5 +1,8 @@
 #![deny(unsafe_code)]
 
+#[cfg(test)]
+mod tests;
+
 use serde::{Deserialize, Serialize};
 
 pub const MAX_POINTS: usize = 8;

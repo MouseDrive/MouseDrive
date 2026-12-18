@@ -142,6 +142,10 @@ pub(crate) fn thread_label() -> String {
 }
 
 fn submit(level: Level, text: &str) {
+    // Unit tests must not write to the user's log.
+    if cfg!(test) {
+        return;
+    }
     let record = Record::now(level, text);
     if record.thread == WRITER_THREAD {
         return write_direct(record);
