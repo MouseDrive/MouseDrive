@@ -232,7 +232,8 @@ impl Engine {
         self.apply_pending(shared, io, &input);
         #[cfg(windows)]
         {
-            let enabled = self.config.tuning.steering_layers.acc_speed
+            let enabled = (self.config.tuning.steering_layers.acc_speed
+                || self.config.tuning.brake_speed_assist)
                 && self.steering_live()
                 && self.bind.is_none()
                 && !self.options.test_counter;
@@ -838,6 +839,7 @@ impl Engine {
             pending_apply: self.pending.is_some(),
             frame: *frame,
             steering_raw: s.steering / STEERING_RANGE,
+            speed_kmh: self.speed_kmh,
             throttle_target: s.throttle_target,
             throttle_pressed: input.throttle_pressed,
             brake_pressed: input.brake_pressed,

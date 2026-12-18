@@ -433,6 +433,12 @@ pub struct Strings {
     pub curve_fall: &'static str,
 
     pub brake_ceiling: &'static str,
+    pub brake_speed_assist: &'static str,
+    pub tip_brake_speed_assist: &'static str,
+    pub brake_speed_min: &'static str,
+    pub brake_speed_full: &'static str,
+    pub brake_speed_live: &'static str,
+    pub brake_speed_missing: &'static str,
     pub tip_brake_ceiling: &'static str,
     pub timeline: &'static str,
     pub tip_timeline: &'static str,

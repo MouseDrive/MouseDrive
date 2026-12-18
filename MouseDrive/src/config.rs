@@ -85,6 +85,9 @@ pub struct Tuning {
     pub throttle_drop_ms: i32,
 
     pub brake_max_output: f64,
+    pub brake_speed_assist: bool,
+    pub brake_speed_min_ratio: f64,
+    pub brake_speed_full_kmh: i32,
     pub brake_fast_apply_ms: i32,
     pub brake_hold_ms: i32,
     pub brake_release_total_ms: i32,
@@ -140,6 +143,9 @@ impl Default for Tuning {
             throttle_drop_ms: 25,
 
             brake_max_output: 1.0,
+            brake_speed_assist: false,
+            brake_speed_min_ratio: 0.65,
+            brake_speed_full_kmh: 200,
             brake_fast_apply_ms: 10,
             brake_hold_ms: 1750,
             brake_release_total_ms: 2500,
@@ -331,6 +337,19 @@ impl Tuning {
         clamp_i!(self, out, throttle_drop_ms, 5, 200);
 
         clamp_f!(self, d, out, brake_max_output, 0.1, 1.0);
+        clamp_f!(
+            self,
+            d,
+            out,
+            brake_speed_min_ratio,
+            ranges::BRAKE_SPEED_MIN_RATIO
+        );
+        clamp_i!(
+            self,
+            out,
+            brake_speed_full_kmh,
+            ranges::BRAKE_SPEED_FULL_KMH
+        );
         clamp_i!(self, out, brake_fast_apply_ms, 1, 200);
         // Hold includes the fill phase. Decay must not cut that phase short.
         clamp_i!(

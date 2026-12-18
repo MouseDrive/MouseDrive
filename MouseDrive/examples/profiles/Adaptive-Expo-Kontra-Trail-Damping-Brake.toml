@@ -1,0 +1,31 @@
+# Keep the original steering. ACC speed affects the brake ceiling only.
+steering_mode = 4
+steering_expo = 1.5
+steering_expo_linear = 0.25
+steering_spring_strength = 0.15
+steering_adaptive_min_cutoff_hz = 5.0
+steering_adaptive_beta = 5.0
+
+brake_speed_assist = true
+brake_speed_min_ratio = 0.65
+brake_speed_full_kmh = 200
+brake_trail_enabled = true
+brake_trail_mode = "limit"
+brake_trail_limit_at_lock = 0.20
+
+[brake_trail_curve]
+mode = 1
+points = [
+    [0.00, 0.0000],
+    [0.10, 0.0625],
+    [0.25, 0.2500],
+    [0.50, 0.5625],
+    [0.75, 0.8125],
+    [1.00, 1.0000],
+]
+
+[steering_layers]
+expo = true
+self_center = true
+countersteer = true
+damping_ms = 8

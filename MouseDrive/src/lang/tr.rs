@@ -424,6 +424,12 @@ const BASE: Strings = Strings {
     curve_fall: "Bırakma eğrisi",
 
     brake_ceiling: "Fren tavanı (azami çıkış, %)",
+    brake_speed_assist: "Hıza bağlı fren desteği (ACC)",
+    tip_brake_speed_assist: "Windows’ta ACC hızını kullanır. Fren tavanının kullanılabilir oranı hızla doğrusal artar. Aynı basışta sınır yalnızca düşebilir.",
+    brake_speed_min: "Dururken tavanın yüzdesi",
+    brake_speed_full: "Tam tavana ulaşma hızı (km/sa)",
+    brake_speed_live: "ACC · {speed} km/sa · Yeni basışta hıza göre fren tavanı {limit}",
+    brake_speed_missing: "Canlı ACC hızı yok. Yeni basışta hız sınırı uygulanmaz.",
     tip_brake_ceiling: "Oyuna giden en yüksek fren değeri. Tüm fazlar bu tavana göre ölçeklenir; oyundaki fren gücü ayarından bağımsızdır.",
     timeline: "Fren zaman çizelgesi",
     tip_timeline: "Fren tuşunu uzun süre basılı tutup bıraktığınızda oyuna giden basıncı gösterir. Tuş basılıyken çizgi aşamalar boyunca ilerler.",

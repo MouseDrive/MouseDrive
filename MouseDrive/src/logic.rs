@@ -127,6 +127,17 @@ pub fn brake_floor(t: &Tuning, steer_abs: f64) -> f64 {
     brake_bounds(t, steer_abs).0
 }
 
+/// Fraction of the configured brake ceiling available on a new press.
+/// No valid live sample means the normal pedal response applies.
+pub fn speed_brake_limit(t: &Tuning, speed_kmh: Option<f64>) -> Option<f64> {
+    if !t.brake_speed_assist {
+        return None;
+    }
+    let speed = speed_kmh.filter(|v| (0.0..=500.0).contains(v))?;
+    let fraction = (speed / f64::from(t.brake_speed_full_kmh.max(1))).min(1.0);
+    Some(t.brake_speed_min_ratio + (1.0 - t.brake_speed_min_ratio) * fraction)
+}
+
 // Decay floor and pressure ceiling before the global brake output scale.
 fn brake_bounds(t: &Tuning, steer_abs: f64) -> (f64, f64) {
     if !t.brake_trail_enabled {
@@ -296,7 +307,7 @@ impl MouseDriveState {
         self.last_input = input;
         self.update_steering(config, input.counts_x, dt_ms, speed_kmh);
         self.update_throttle(&config.tuning, input.throttle_pressed, dt_ms);
-        self.update_brake(&config.tuning, input.brake_pressed, dt_ms);
+        self.update_brake(&config.tuning, input.brake_pressed, dt_ms, speed_kmh);
         if config.clutch_enabled() {
             self.update_clutch(
                 &config.tuning,
@@ -707,10 +718,11 @@ impl MouseDriveState {
         self.throttle = self.throttle.clamp(0.0, 1.0);
     }
 
-    fn update_brake(&mut self, t: &Tuning, pressed: bool, dt_ms: f64) {
+    fn update_brake(&mut self, t: &Tuning, pressed: bool, dt_ms: f64, speed_kmh: Option<f64>) {
         let (floor, limit) = brake_bounds(t, self.steering_abs());
         if pressed {
-            // Unwinding the wheel must not reapply pressure during a press.
+            // Do not reapply pressure on steering unwind, speed rise or telemetry loss.
+            let limit = limit.min(speed_brake_limit(t, speed_kmh).unwrap_or(1.0));
             // Clamp the actual state so a tap or release hold starts here too.
             self.brake_press_limit = self.brake_press_limit.min(limit);
             self.brake_floor = floor.min(self.brake_press_limit);

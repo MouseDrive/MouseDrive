@@ -1,6 +1,8 @@
 use std::ops::RangeInclusive;
 
 pub const CLUTCH_BITE_POINT: RangeInclusive<f64> = 0.0..=0.95;
+pub const BRAKE_SPEED_MIN_RATIO: RangeInclusive<f64> = 0.30..=1.0;
+pub const BRAKE_SPEED_FULL_KMH: RangeInclusive<i32> = 50..=350;
 pub const HANDBRAKE_MAX_OUTPUT: RangeInclusive<f64> = 0.1..=1.0;
 pub const STEERING_RECENTER_MS: RangeInclusive<i32> = 0..=500;
 pub const CLUTCH_RAMP_MS: RangeInclusive<i32> = 1..=1000;

@@ -430,6 +430,12 @@ const BASE: Strings = Strings {
     curve_fall: "Drop curve",
 
     brake_ceiling: "Brake ceiling (maximum output, %)",
+    brake_speed_assist: "Speed-based brake assist (ACC)",
+    tip_brake_speed_assist: "Uses ACC speed on Windows. The available fraction of the brake ceiling rises linearly with speed. During a press the limit can only decrease.",
+    brake_speed_min: "Ceiling at rest (%)",
+    brake_speed_full: "Full ceiling at (km/h)",
+    brake_speed_live: "ACC · {speed} km/h · Speed-based ceiling on next press {limit}",
+    brake_speed_missing: "No live ACC speed. The next press has no speed-based limit.",
     tip_brake_ceiling: "The highest brake value sent to the game. All phases scale to this ceiling; independent of the in-game brake force setting.",
     timeline: "Brake timeline",
     tip_timeline: "Brake pressure during a long press and release. The marker moves through the phases while the brake is held.",

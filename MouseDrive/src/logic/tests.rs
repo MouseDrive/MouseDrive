@@ -3,6 +3,7 @@ use super::*;
 mod controls;
 mod damping;
 mod sensitivity;
+mod speed_brake;
 mod trail;
 
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
@@ -28,6 +29,7 @@ fn profile_layers_are_optional_and_round_trip_in_profiles_and_config() {
         sensitivity::DYNAMIC,
         sensitivity::ACC,
         sensitivity::BOTH,
+        speed_brake::PROFILE,
     ] {
         let mut t = Tuning::from_toml_str(profile, 4.0).unwrap();
         assert!(t.validate().is_empty());

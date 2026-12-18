@@ -152,6 +152,33 @@ fn optional_pedals_and_key_conflicts_are_visible_in_both_languages() {
 }
 
 #[test]
+fn brake_assist_displays_live_and_missing_speed_in_both_languages() {
+    for language in [0, 1] {
+        let ctx = Context::default();
+        let mut app = app(language);
+        app.tab = Tab::Brake;
+        app.session.config_mut().tuning.brake_speed_assist = true;
+        let size = vec2(1180., 680.);
+        let _ = draw(&ctx, &mut app, size, vec![]);
+        let output = draw(&ctx, &mut app, size, vec![]);
+        let s = app.cx().s;
+        visible(&output, s.brake_speed_assist);
+        visible(&output, s.brake_speed_min);
+        visible(&output, s.brake_speed_full);
+        visible(&output, s.brake_speed_missing);
+        app.snap.speed_kmh = Some(100.);
+        let output = draw(&ctx, &mut app, size, vec![]);
+        let expected = crate::lang::fill(
+            s.brake_speed_live,
+            &[("speed", "100"), ("limit", &app.cx().lang.pct(0.825, 1))],
+        );
+        visible(&output, &expected);
+        let reset = brake_tab::brake_defaults(&app.session.config().tuning);
+        assert!(!reset.brake_speed_assist);
+    }
+}
+
+#[test]
 fn setup_request_is_consumed_once_and_keeps_the_profile() {
     let mut app = app(0);
     let cfg = app.session.config().clone();

@@ -17,6 +17,7 @@ shared mouse settings and steering speed limit alone.
 | [Adaptive-Expo-Kontra](Adaptive-Expo-Kontra.toml) | Same settings as Adaptive-Expo with faster response to quick steering corrections |
 | [Adaptive-Expo-Kontra-Trail](Adaptive-Expo-Kontra-Trail.toml) | Same steering and throttle as Adaptive-Expo-Kontra with a steering-dependent brake ceiling |
 | [Adaptive-Expo-Kontra-Trail-Damping](Adaptive-Expo-Kontra-Trail-Damping.toml) | Same settings as Adaptive-Expo-Kontra-Trail plus 8 ms of damping |
+| [Adaptive-Expo-Kontra-Trail-Damping-Brake](Adaptive-Expo-Kontra-Trail-Damping-Brake.toml) | Keeps the 8 ms damping and trail curve. ACC speed limits braking only, with no change to steering sensitivity |
 | [Custom-EMA](Custom-EMA.toml) | A symmetric custom response followed by 13.9 ms exponential smoothing |
 
 ## Controls and optional axes
@@ -97,6 +98,33 @@ The steering page controls the original preset. Extra layers are profile-only
 and survive changes to the preset and resets of that page. To remove them,
 load an unmodified profile or remove both steering layer tables from the TOML
 file while the application is closed.
+
+## Speed-based brake assist
+
+Select **ACC-Dynamic-Brake** or **Adaptive-Expo-Kontra-Trail-Damping-Brake**, or enable **Speed-based brake assist (ACC)**
+on the Brake page. This option is off by default. It uses the Windows ACC
+speed feed even when speed-sensitive steering is disabled. It only limits
+brake input that you request. It does not detect wheel lock or initiate braking.
+
+The following settings go before the first TOML table.
+
+```toml
+brake_speed_assist = true
+brake_speed_min_ratio = 0.65
+brake_speed_full_kmh = 200
+```
+
+The available fraction of the brake ceiling increases linearly from 65% at
+rest to 82.5% at 100 km/h and 100% at 200 km/h. Adjust the starting fraction
+from 30% to 100% and the full-pressure speed from 50 to 350 km/h. A global
+brake ceiling of 80% gives at most 66% output at 100 km/h with these settings.
+The lower of the speed and trail limits applies before this global scaling.
+
+During a single press the limit can only fall. Increasing speed or losing
+telemetry cannot raise it. Release and press again to start with a fresh
+limit. Without valid speed a new press follows the normal brake profile.
+The timing and decay settings can still reduce actual pressure below this
+ceiling. The preview assumes constant speed and steering for a new press.
 
 ## Trail braking
 

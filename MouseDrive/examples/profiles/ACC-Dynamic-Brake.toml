@@ -1,0 +1,8 @@
+steering_mode = 0
+brake_speed_assist = true
+brake_speed_min_ratio = 0.65
+brake_speed_full_kmh = 200
+
+[steering_layers]
+dynamic_sensitivity = true
+acc_speed = true

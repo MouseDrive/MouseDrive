@@ -60,26 +60,35 @@ pub fn full_press_ms(t: &Tuning) -> f64 {
 }
 
 pub fn brake_timeline(tuning: &Tuning, press_ms: f64, steer_abs: f64) -> BrakeTimeline {
+    brake_timeline_at_speed(tuning, press_ms, steer_abs, None)
+}
+
+pub fn brake_timeline_at_speed(
+    tuning: &Tuning,
+    press_ms: f64,
+    steer_abs: f64,
+    speed_kmh: Option<f64>,
+) -> BrakeTimeline {
     let config = preview_config(tuning);
     let press_ms = if press_ms.is_finite() {
         press_ms.max(0.0)
     } else {
         0.0
     };
-    let steer_counts = (steer_abs.clamp(0.0, 1.0) * STEERING_RANGE).round() as i64;
     let mut state = MouseDriveState::new();
+    // The preview receives a normalized angle, which can be between mouse counts.
+    state.steering = steer_abs.clamp(0.0, 1.0) * STEERING_RANGE;
     let mut rec = Recorder::new();
     let mut t_ms = 0.0;
     loop {
         let pressed = t_ms < press_ms;
         let input = TickInput {
-            counts_x: if t_ms == 0.0 { steer_counts } else { 0 },
             throttle_pressed: false,
             brake_pressed: pressed,
             dt_ms: SIM_STEP_MS,
             ..TickInput::default()
         };
-        state.tick(&config, input);
+        state.tick_with_speed(&config, input, speed_kmh);
         t_ms += SIM_STEP_MS;
         let phase = state.brake_phase();
         rec.record(t_ms, state.brake_output(tuning), phase);

@@ -2,15 +2,16 @@
 
 use eframe::egui::{CollapsingHeader, Color32, RichText, Ui};
 use egui_plot::{Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
-use mousedrive::config::Tuning;
+use mousedrive::config::{Tuning, ranges};
 use mousedrive::control::Snapshot;
 use mousedrive::curve::Curve;
-use mousedrive::logic::BrakePhase;
-use mousedrive::preview::{BrakeTimeline, PhaseSpan, brake_timeline, full_press_ms};
+use mousedrive::logic::{BrakePhase, speed_brake_limit};
+use mousedrive::preview::{BrakeTimeline, PhaseSpan, brake_timeline_at_speed, full_press_ms};
 
 use super::theme;
 use super::widgets::{Cx, Fmt, Param, check_row, grid, param_row, param_row_i32, section};
 use crate::curve_editor::{CurveDisplay, curve_editor};
+use crate::lang::fill;
 
 const PLOT_HEIGHT: f32 = 150.0;
 const STEER_BUCKETS: f64 = 50.0;
@@ -62,7 +63,7 @@ impl BrakeClock {
 #[derive(Default)]
 pub struct BrakeTab {
     clock: BrakeClock,
-    cache: Option<(Tuning, u32, BrakeTimeline)>,
+    cache: Option<(Tuning, u32, Option<u32>, BrakeTimeline)>,
 }
 
 impl BrakeTab {
@@ -70,18 +71,22 @@ impl BrakeTab {
         self.clock.update(snap.brake_pressed, now_ms);
     }
 
-    fn timeline(&mut self, t: &Tuning, steer_abs: f64) -> &BrakeTimeline {
+    fn timeline(&mut self, t: &Tuning, steer_abs: f64, speed_kmh: Option<f64>) -> &BrakeTimeline {
         let bucket = (steer_abs.clamp(0.0, 1.0) * STEER_BUCKETS).round() as u32;
-        let fresh = matches!(&self.cache, Some((ct, cb, _)) if ct == t && *cb == bucket);
+        let speed = speed_brake_limit(t, speed_kmh)
+            .and(speed_kmh)
+            .map(|v| v.min(f64::from(t.brake_speed_full_kmh)).round() as u32);
+        let fresh = matches!(&self.cache, Some((ct, cb, cs, _)) if ct == t && *cb == bucket && *cs == speed);
         if !fresh {
             self.cache = None;
         }
-        let (_, _, timeline) = self.cache.get_or_insert_with(|| {
+        let (_, _, _, timeline) = self.cache.get_or_insert_with(|| {
             let steer = f64::from(bucket) / STEER_BUCKETS;
             (
                 t.clone(),
                 bucket,
-                brake_timeline(t, full_press_ms(t), steer),
+                speed,
+                brake_timeline_at_speed(t, full_press_ms(t), steer, speed.map(f64::from)),
             )
         });
         timeline
@@ -89,7 +94,25 @@ impl BrakeTab {
 
     pub fn show(&mut self, ui: &mut Ui, cx: &Cx, t: &mut Tuning, snap: &Snapshot, now_ms: f64) {
         let (s, d) = (cx.s, Tuning::default());
-        theme::card(ui, |ui| response(ui, cx, t, &d));
+        theme::card(ui, |ui| {
+            response(ui, cx, t, &d);
+            if t.brake_speed_assist {
+                if let (Some(speed), Some(limit)) =
+                    (snap.speed_kmh, speed_brake_limit(t, snap.speed_kmh))
+                {
+                    let text = fill(
+                        s.brake_speed_live,
+                        &[
+                            ("speed", &cx.lang.num(speed, 0)),
+                            ("limit", &cx.lang.pct(limit * t.brake_max_output, 1)),
+                        ],
+                    );
+                    theme::hint(ui, &text);
+                } else {
+                    theme::hint(ui, s.brake_speed_missing);
+                }
+            }
+        });
 
         theme::card(ui, |ui| {
             CollapsingHeader::new(s.brake_preview)
@@ -121,7 +144,7 @@ impl BrakeTab {
             0.0
         };
         let live = self.clock.elapsed(now_ms).map(|ms| [ms, snap.frame.brake]);
-        let timeline = self.timeline(t, steer);
+        let timeline = self.timeline(t, steer, snap.speed_kmh);
         ui.label(RichText::new(cx.s.timeline).strong())
             .on_hover_text(cx.s.tip_timeline);
         let lang = cx.lang;
@@ -213,6 +236,31 @@ fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
             Fmt::Num(0),
         );
         param_row_i32(ui, cx, &release, &mut t.brake_fast_release_ms);
+        check_row(
+            ui,
+            cx,
+            (s.brake_speed_assist, s.tip_brake_speed_assist),
+            &mut t.brake_speed_assist,
+            d.brake_speed_assist,
+        );
+        if t.brake_speed_assist {
+            let minimum = Param::new(
+                s.brake_speed_min,
+                s.tip_brake_speed_assist,
+                d.brake_speed_min_ratio,
+                ranges::BRAKE_SPEED_MIN_RATIO,
+                Fmt::PCT0,
+            );
+            param_row(ui, cx, &minimum, &mut t.brake_speed_min_ratio);
+            let full = Param::new(
+                s.brake_speed_full,
+                s.tip_brake_speed_assist,
+                f64::from(d.brake_speed_full_kmh),
+                ranges::span(&ranges::BRAKE_SPEED_FULL_KMH),
+                Fmt::Num(0),
+            );
+            param_row_i32(ui, cx, &full, &mut t.brake_speed_full_kmh);
+        }
     });
 }
 
@@ -357,6 +405,9 @@ pub fn brake_defaults(t: &Tuning) -> Tuning {
     let d = Tuning::default();
     Tuning {
         brake_max_output: d.brake_max_output,
+        brake_speed_assist: d.brake_speed_assist,
+        brake_speed_min_ratio: d.brake_speed_min_ratio,
+        brake_speed_full_kmh: d.brake_speed_full_kmh,
         brake_fast_apply_ms: d.brake_fast_apply_ms,
         brake_hold_ms: d.brake_hold_ms,
         brake_release_total_ms: d.brake_release_total_ms,
