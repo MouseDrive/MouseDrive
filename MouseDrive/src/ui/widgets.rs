@@ -147,6 +147,14 @@ fn toggle(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         11.,
         if *value { theme::ACCENT } else { theme::BORDER },
     );
+    if !*value {
+        p.rect_stroke(
+            rail,
+            11.,
+            Stroke::new(1., theme::OUTLINE),
+            StrokeKind::Inside,
+        );
+    }
     if response.hovered() || response.has_focus() {
         p.rect_stroke(
             rail.expand(2.),
@@ -345,6 +353,7 @@ fn track(p: &eframe::egui::Painter, rect: Rect, start: f64, end: f64, color: Col
             color,
         );
     }
+    p.rect_stroke(r, 6., Stroke::new(1., theme::OUTLINE), StrokeKind::Outside);
 }
 
 pub fn bar(ui: &mut Ui, label: &str, value: f64, marker: Option<f64>, color: Color32) -> Response {

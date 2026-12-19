@@ -7,7 +7,7 @@ use eframe::egui::{
     Color32, FontId, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use super::theme;
+use super::theme::{LOGO_CREAM, LOGO_RED};
 
 const BOUNDS: Rect = Rect::from_min_max(pos2(14.0, 10.0), pos2(114.0, 102.0));
 const RIM_CENTER: Pos2 = pos2(64.0, 60.0);
@@ -38,7 +38,7 @@ const CURSOR: [Pos2; 7] = [
 const CURSOR_EDGE: f32 = 3.0;
 const CURSOR_GAP: f32 = 4.0;
 
-const WORDMARK: [(&str, Color32); 2] = [("Mouse", theme::TEXT), ("Drive", theme::ACCENT)];
+const WORDMARK: [(&str, Color32); 2] = [("Mouse", LOGO_CREAM), ("Drive", LOGO_RED)];
 const WORD_SIZE: f32 = 24.0;
 const MARK_HEIGHT: f32 = 27.0;
 const MARK_GAP: f32 = 11.0;
@@ -71,7 +71,7 @@ pub fn lockup(ui: &mut Ui, background: Color32) {
     painter.extend(shapes(mark, background));
     let text = pos2(mark.right() + MARK_GAP, rect.center().y - word.y / 2.0);
     for dx in [0.0, bold] {
-        painter.galley(text + vec2(dx, 0.0), galley.clone(), theme::TEXT);
+        painter.galley(text + vec2(dx, 0.0), galley.clone(), LOGO_CREAM);
     }
 }
 
@@ -81,18 +81,18 @@ fn shapes(rect: Rect, background: Color32) -> Vec<Shape> {
     let mut shapes = vec![
         Shape::closed_line(
             rim().map(at).collect(),
-            Stroke::new(RIM_WIDTH * scale, theme::TEXT),
+            Stroke::new(RIM_WIDTH * scale, LOGO_CREAM),
         ),
-        Shape::convex_polygon(SPOKE.map(at).to_vec(), theme::TEXT, Stroke::NONE),
+        Shape::convex_polygon(SPOKE.map(at).to_vec(), LOGO_CREAM, Stroke::NONE),
         Shape::rect_filled(
             Rect::from_min_max(at(MARKER.min), at(MARKER.max)),
             0.0,
-            theme::ACCENT,
+            LOGO_RED,
         ),
     ];
     let layers = [
         (background, CURSOR_EDGE + 2.0 * CURSOR_GAP),
-        (theme::ACCENT, CURSOR_EDGE),
+        (LOGO_RED, CURSOR_EDGE),
     ];
     for (color, width) in layers {
         shapes.extend(cursor_parts().map(|part| {

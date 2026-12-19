@@ -53,15 +53,6 @@ impl AppStatus {
     }
 }
 
-pub fn status_rgb(s: AppStatus) -> [u8; 3] {
-    match s {
-        AppStatus::Active => [244, 237, 225],
-        AppStatus::Paused | AppStatus::Binding => [138, 132, 123],
-        AppStatus::NotReading | AppStatus::Degraded | AppStatus::DeviceBusy => [0xE6, 0x9F, 0x00],
-        AppStatus::Lost | AppStatus::SetupRequired => [197, 30, 22],
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SessionState {
     #[default]

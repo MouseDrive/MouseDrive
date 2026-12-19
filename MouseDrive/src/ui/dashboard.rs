@@ -134,7 +134,7 @@ fn wheel(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
             Stroke::NONE,
         ));
     };
-    let metal = Color32::from_rgb(76, 89, 108);
+    let metal = theme::OUTLINE;
     p.circle_filled(center, 89. * scale, theme::BACKGROUND);
     for d in [-1., 1.] {
         poly(

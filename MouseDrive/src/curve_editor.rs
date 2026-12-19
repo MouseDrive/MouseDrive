@@ -154,7 +154,7 @@ fn paint_background(ui: &Ui, painter: &Painter, map: &Mapping, focused: bool) {
         painter.line_segment([map.screen(0.0, f), map.screen(1.0, f)], grid);
     }
     let frame = if focused {
-        Stroke::new(2.0_f32, visuals.selection.bg_fill)
+        Stroke::new(2.0_f32, visuals.hyperlink_color)
     } else {
         visuals.widgets.noninteractive.bg_stroke
     };
@@ -170,7 +170,7 @@ fn paint_curve(ui: &Ui, painter: &Painter, map: &Mapping, curve: &Curve) {
         .collect();
     painter.add(Shape::line(
         samples,
-        Stroke::new(2.0_f32, ui.visuals().selection.bg_fill),
+        Stroke::new(2.0_f32, ui.visuals().hyperlink_color),
     ));
     let weak = ui.visuals().weak_text_color();
     if let (Some(first), Some(last)) = (curve.points.first(), curve.points.last()) {

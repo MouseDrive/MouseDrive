@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts stay at least 0.5 ms apart.
 - **Diagnostics.** The loop line shows the setting as *idle rate* instead of
   *target*, because the measured rate now rises with mouse movement.
+- **Colours and logo.** The logo in the window now has the same red and cream
+  as the app icon. The interface uses neutral dark greys; throttle is green,
+  brake red, clutch blue and handbrake white. Text has a contrast of at least
+  4.5:1; gauges, chart traces and the outlines of buttons, switches and bars
+  have at least 3:1. The colour-blind palette now uses blue for throttle,
+  orange for brake and yellow for clutch.
 
 ## [0.7.1] - 2026-12-03
 
