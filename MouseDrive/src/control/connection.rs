@@ -7,6 +7,9 @@ use super::io::ControlIo;
 pub(crate) const SETUP_RETRY_MS: f64 = 2000.0;
 pub(crate) const LOST_RETRY_MS: f64 = 1000.0;
 pub(crate) const LOST_GIVE_UP_MS: f64 = 15_000.0;
+/// Failed writes must last this long as well, because fast mouse movement makes
+/// many ticks in a short time.
+const LOST_AFTER_MS: f64 = 100.0;
 
 pub(crate) struct ConnectionManager {
     backend: Option<Box<dyn OutputBackend>>,
@@ -16,6 +19,7 @@ pub(crate) struct ConnectionManager {
     setup_failures: bool,
     backend_desc: Option<String>,
     writes: WriteHealth,
+    failing_since_ms: Option<f64>,
     reconnects: u32,
     connected_once: bool,
     next_retry_ms: f64,
@@ -42,6 +46,7 @@ impl ConnectionManager {
             setup_failures: false,
             backend_desc: None,
             writes: WriteHealth::default(),
+            failing_since_ms: None,
             reconnects: 0,
             connected_once: false,
             next_retry_ms: 0.0,
@@ -168,7 +173,12 @@ impl ConnectionManager {
             return;
         };
         self.writes.record(backend.write(frame));
-        if self.writes.is_lost() {
+        if self.writes.consecutive_failures == 0 {
+            self.failing_since_ms = None;
+            return;
+        }
+        let since = *self.failing_since_ms.get_or_insert(now_ms);
+        if self.writes.is_lost() && now_ms - since >= LOST_AFTER_MS {
             self.mark_lost(now_ms);
         }
     }
@@ -230,6 +240,7 @@ impl ConnectionManager {
     fn drop_backend(&mut self) {
         self.backend = None;
         self.backend_desc = None;
+        self.failing_since_ms = None;
     }
 
     fn set_report(&mut self, report: SetupReport) {
@@ -257,5 +268,56 @@ fn log_open_error(error: &OpenError) {
         crate::log::error(&line);
     } else {
         crate::log::warn(&line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::output::MockBackend;
+
+    fn failing_since(start_ms: f64) -> ConnectionManager {
+        let mut conn = ConnectionManager::new(1, 0, false, false);
+        conn.on_connected(Box::new(MockBackend {
+            fail_next: u32::MAX,
+            ..MockBackend::default()
+        }));
+        conn.write(&OutputFrame::NEUTRAL, start_ms);
+        conn
+    }
+
+    /// Time from the first failed write until the output counts as lost.
+    fn lost_after_ms(tick_ms: f64) -> f64 {
+        let mut conn = failing_since(0.0);
+        let mut now_ms = 0.0;
+        while conn.connection() == Connection::Connected {
+            now_ms += tick_ms;
+            conn.write(&OutputFrame::NEUTRAL, now_ms);
+        }
+        now_ms
+    }
+
+    #[test]
+    fn faster_ticks_do_not_shorten_the_time_until_the_output_is_lost() {
+        for tick_ms in [0.5, 1.0, 2.0, 4.0] {
+            let lost = lost_after_ms(tick_ms);
+            assert!((96.0..=104.0).contains(&lost), "{tick_ms} ms ticks: {lost}");
+        }
+        // Slow loops still need the same number of failed writes.
+        assert_eq!(lost_after_ms(20.0), 480.0);
+    }
+
+    #[test]
+    fn a_new_connection_does_not_inherit_the_old_failure_time() {
+        let mut conn = failing_since(0.0);
+        conn.reconnect_now(50.0);
+        conn.on_connected(Box::new(MockBackend {
+            fail_next: u32::MAX,
+            ..MockBackend::default()
+        }));
+        for tick in 0..=60 {
+            conn.write(&OutputFrame::NEUTRAL, 200.0 + f64::from(tick));
+        }
+        assert_eq!(conn.connection(), Connection::Connected);
     }
 }

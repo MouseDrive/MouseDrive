@@ -1,5 +1,6 @@
 mod alert;
 mod desktop;
+mod input_signal;
 mod priority;
 mod rtkit;
 mod signals;
@@ -17,6 +18,7 @@ pub use alert::alert;
 pub use desktop::{
     DisplayEnv, MissingLibs, WindowSystem, display_env, missing_runtime_libs, running_as_root,
 };
+pub(crate) use input_signal::InputSignal;
 pub use priority::{keep_cpu_budget, raise_current_thread_priority};
 pub use signals::{SignalEvent, child_command, signal_name, watch_termination_signals};
 

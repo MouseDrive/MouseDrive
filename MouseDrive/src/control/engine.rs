@@ -234,9 +234,7 @@ impl Engine {
         {
             let enabled = (self.config.tuning.steering_layers.acc_speed
                 || self.config.tuning.brake_speed_assist)
-                && self.steering_live()
-                && self.bind.is_none()
-                && !self.options.test_counter;
+                && self.follows_input();
             self.speed_kmh = self.acc.poll(enabled, now_ms);
         }
         let frame = self.next_frame(input, dt_ms, io);
@@ -502,6 +500,11 @@ impl Engine {
 
     fn steering_live(&self) -> bool {
         self.capture && self.session.is_active()
+    }
+
+    /// The mouse drives the output, so new input is worth an immediate tick.
+    pub(crate) fn follows_input(&self) -> bool {
+        self.steering_live() && self.bind.is_none() && !self.options.test_counter
     }
 
     fn start_bind(&mut self, target: BindTarget, io: &mut impl ControlIo) {
@@ -883,6 +886,30 @@ fn session_change_note(session: SessionState) -> &'static str {
             "oturum etkin değil (başka bir kullanıcı ya da konsol önde); girdi duraklatıldı, oyuna nötr değerler gidiyor"
         }
     }
+}
+
+#[test]
+fn capture_starts_enabled_with_no_hotkey_held() {
+    let engine = Engine::new(Config::default(), 0, Options::default());
+    assert!(engine.capture);
+    assert!(!engine.keys.capture);
+}
+
+#[test]
+fn only_live_steering_follows_the_mouse() {
+    let live = || Engine::new(Config::default(), 0, Options::default());
+    assert!(live().follows_input());
+    let mut paused = live();
+    paused.capture = false;
+    assert!(!paused.follows_input());
+    let mut locked = live();
+    locked.session = SessionState::Locked;
+    assert!(!locked.follows_input());
+    let mut binding = live();
+    binding.bind = Some(BindHelper::new(BindTarget::Steering));
+    assert!(!binding.follows_input());
+    let test_counter = true;
+    assert!(!Engine::new(Config::default(), 0, Options { test_counter }).follows_input());
 }
 
 #[test]

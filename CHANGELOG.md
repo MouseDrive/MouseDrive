@@ -5,6 +5,19 @@ All notable changes to MouseDrive are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Control loop.** Mouse movement and clicks now start a control tick at once
+  instead of waiting for the next one. At the default 4 ms setting the time
+  from a mouse report to the vJoy report fell from about 2.3 ms to 0.2 ms on
+  average, and from about 4.3 ms to 0.5 ms at the 99th percentile. The loop
+  rate setting now applies while the mouse is still. Ticks that the mouse
+  starts stay at least 0.5 ms apart.
+- **Diagnostics.** The loop line shows the setting as *idle rate* instead of
+  *target*, because the measured rate now rises with mouse movement.
+
 ## [0.7.1] - 2026-12-03
 
 Security and dependency update. There are no new features or settings.

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::input::{self, DeviceFilter, InputCounters, Motion, MouseButton};
 use crate::keys;
 use crate::output::OutputBackend;
@@ -12,6 +14,8 @@ use crate::uinput as backend;
 use crate::vjoy as backend;
 
 pub(crate) trait ControlIo {
+    /// Sleeps for `sleep_ms` or until mouse input; true when input came first.
+    fn wait_input(&mut self, sleep_ms: f64) -> bool;
     fn take_motion(&mut self) -> Motion;
     fn now_ns(&self) -> u64;
     fn buttons(&self) -> (bool, bool);
@@ -54,6 +58,7 @@ pub(crate) trait ControlIo {
 pub(crate) struct SystemIo {
     sound: Option<SoundPlayer>,
     cursor_lock: crate::platform::CursorLock,
+    wait_failed: bool,
 }
 
 impl SystemIo {
@@ -66,11 +71,26 @@ impl SystemIo {
         Self {
             sound,
             cursor_lock: crate::platform::CursorLock::new(),
+            wait_failed: false,
         }
     }
 }
 
 impl ControlIo for SystemIo {
+    fn wait_input(&mut self, sleep_ms: f64) -> bool {
+        let timeout = Duration::from_secs_f64(sleep_ms / 1000.0);
+        input::wait(timeout).unwrap_or_else(|e| {
+            if !self.wait_failed {
+                self.wait_failed = true;
+                crate::log::warn(&format!(
+                    "fare girdisi beklenemiyor, sabit aralıklı döngüye geçildi: {e}"
+                ));
+            }
+            std::thread::sleep(timeout);
+            false
+        })
+    }
+
     fn take_motion(&mut self) -> Motion {
         input::take_motion()
     }

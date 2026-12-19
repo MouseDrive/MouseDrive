@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use crate::logic::BrakePhase;
 
-const FASTEST_RATE_HZ: usize = 1000;
+pub(crate) const FASTEST_RATE_HZ: usize = 2000;
 const KEEP_S: usize = 30;
 pub const KEEP_MS: f64 = KEEP_S as f64 * 1000.0;
 pub const DEFAULT_CAPACITY: usize = FASTEST_RATE_HZ * KEEP_S;

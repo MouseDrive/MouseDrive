@@ -19,12 +19,16 @@ use crate::output::{OutputFrame, WriteHealth};
 use crate::priority::{Priorities, PrioritySlot};
 use crate::setup::SetupReport;
 use crate::status::{AppStatus, Connection, Cue, Health, SessionState};
-use crate::telemetry::{DEFAULT_CAPACITY, Sample, TelemetryRing};
+use crate::telemetry::{DEFAULT_CAPACITY, FASTEST_RATE_HZ, Sample, TelemetryRing};
 
 use clock::LoopClock;
 pub use engine::AbSide;
 use engine::Engine;
 use io::ControlIo;
+
+/// Shortest time between two ticks that input starts, so that a mouse polling
+/// at several kHz cannot keep the loop running without a pause.
+const MIN_TICK_GAP_MS: f64 = 1000.0 / FASTEST_RATE_HZ as f64;
 
 pub const KEYBOARD_TEXT: u8 = 1;
 pub const KEYBOARD_BINDING: u8 = 2;
@@ -326,6 +330,7 @@ fn run(
     let mut clock = LoopClock::start();
     let mut next_ms = 0.0;
     let mut slept_until = None;
+    let mut last_input_ms = f64::NEG_INFINITY;
     while shared.running() {
         let now_ms = clock.now_ms();
         if let Some(deadline_ms) = slept_until.take() {
@@ -336,11 +341,32 @@ fn run(
         engine.record_work(after_ms - now_ms);
         let (next, sleep_ms) = pace(next_ms, engine.interval_ms(), after_ms);
         next_ms = next;
-        if sleep_ms > 0.0 {
+        if sleep_ms <= 0.0 {
+            continue;
+        }
+        if !engine.follows_input() {
             clock.sleep_until(next, sleep_ms);
+            slept_until = Some(next);
+        } else if io.wait_input(sleep_ms) {
+            let (due_ms, rest_ms) = after_input(last_input_ms, clock.now_ms());
+            if rest_ms > 0.0 {
+                clock.sleep_until(due_ms, rest_ms);
+            }
+            last_input_ms = due_ms;
+            // The next fixed deadline counts from this tick.
+            next_ms = due_ms;
+        } else {
             slept_until = Some(next);
         }
     }
+}
+
+/// When the tick that input asked for may start, and how long that still is.
+/// Only the previous tick of this kind counts: waiting after an idle tick
+/// would delay the first movement for no gain.
+fn after_input(last_input_ms: f64, now_ms: f64) -> (f64, f64) {
+    let due_ms = now_ms.max(last_input_ms + MIN_TICK_GAP_MS);
+    (due_ms, due_ms - now_ms)
 }
 
 fn pace(prev_deadline_ms: f64, interval_ms: f64, now_ms: f64) -> (f64, f64) {
@@ -349,5 +375,28 @@ fn pace(prev_deadline_ms: f64, interval_ms: f64, now_ms: f64) -> (f64, f64) {
         (now_ms, 0.0)
     } else {
         (next, next - now_ms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deadlines_keep_their_grid_until_a_tick_overruns() {
+        assert_eq!(pace(8.0, 4.0, 9.0), (12.0, 3.0));
+        assert_eq!(pace(8.0, 4.0, 12.0), (12.0, 0.0));
+        assert_eq!(pace(8.0, 4.0, 30.0), (30.0, 0.0));
+    }
+
+    #[test]
+    fn input_ticks_start_at_once_but_never_closer_than_the_minimum_gap() {
+        assert_eq!(MIN_TICK_GAP_MS, 0.5);
+        assert_eq!(after_input(f64::NEG_INFINITY, 8.125), (8.125, 0.0));
+        assert_eq!(after_input(8.0, 10.0), (10.0, 0.0));
+        assert_eq!(after_input(8.0, 8.5), (8.5, 0.0));
+        assert_eq!(after_input(8.0, 8.125), (8.5, 0.375));
+        // The fixed deadline then follows from the tick that input started.
+        assert_eq!(pace(10.0, 4.0, 10.25), (14.0, 3.75));
     }
 }

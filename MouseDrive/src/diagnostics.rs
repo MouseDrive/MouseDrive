@@ -406,7 +406,7 @@ fn write_timing(s: &mut String, i: &DiagnosticsInfo) {
     let l = &i.loop_summary;
     let _ = writeln!(
         s,
-        "loop: target {:.0} Hz, measured {:.1} Hz, p50 {:.2} ms, p99 {:.2} ms, max {:.2} ms (n={}), skipped telemetry {}",
+        "loop: idle rate {:.0} Hz, measured {:.1} Hz, p50 {:.2} ms, p99 {:.2} ms, max {:.2} ms (n={}), skipped telemetry {}",
         i.target_hz, l.hz, l.p50_ms, l.p99_ms, l.max_ms, l.samples, i.telemetry_dropped
     );
     let _ = writeln!(

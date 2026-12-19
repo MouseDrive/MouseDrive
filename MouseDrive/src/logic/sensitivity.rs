@@ -23,6 +23,11 @@ const DYNAMIC_CAR: &[(f64, f64)] = &[
     (300., 0.72),
 ];
 
+// Highest speed that counts towards the mouse gain, in counts per millisecond.
+const MAX_SPEED: f64 = 24.;
+// Shortest time a burst is spread over when MAX_SPEED is applied.
+const BURST_MS: f64 = 4.;
+
 fn interpolate(points: &[(f64, f64)], speed: f64) -> f64 {
     let mut left = points[0];
     for &right in &points[1..] {
@@ -77,7 +82,10 @@ impl Sensitivity {
             self.reset_mouse();
         } else if dt_ms > 0. {
             // Limit the influence of a single burst on subsequent corrections.
-            let speed = (delta.abs() / dt_ms).min(24.);
+            // The limit is a distance: a report from a slow-polling mouse lands
+            // in one short tick, where the same travel reads as a higher speed.
+            let limit = MAX_SPEED * (BURST_MS / dt_ms).max(1.);
+            let speed = (delta.abs() / dt_ms).min(limit);
             // Average over the motion, so coarser ticks don't apply an end-of-tick
             // gain to the entire movement. The caller bounds dt to 50 ms.
             let steps = dt_ms.ceil() as usize;

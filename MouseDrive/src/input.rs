@@ -1,8 +1,10 @@
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use crate::logic::{COUNT_ACCUM_LIMIT, accumulate_counts};
+use crate::platform::InputSignal;
 use crate::priority::{PrioritySlot, ThreadPriority};
 
 #[cfg(target_os = "linux")]
@@ -23,6 +25,13 @@ const RI_MOUSE_LEFT_BUTTON_UP: u16 = 0x0002;
 const RI_MOUSE_RIGHT_BUTTON_DOWN: u16 = 0x0004;
 const RI_MOUSE_RIGHT_BUTTON_UP: u16 = 0x0008;
 const RI_MOUSE_MIDDLE_BUTTON_DOWN: u16 = 0x0010;
+/// The flags `apply_buttons` reads. The wheel does nothing, and the side buttons
+/// are polled like keys.
+const USED_BUTTON_FLAGS: u16 = RI_MOUSE_LEFT_BUTTON_DOWN
+    | RI_MOUSE_LEFT_BUTTON_UP
+    | RI_MOUSE_RIGHT_BUTTON_DOWN
+    | RI_MOUSE_RIGHT_BUTTON_UP
+    | RI_MOUSE_MIDDLE_BUTTON_DOWN;
 
 const NO_MOUSE: isize = isize::MIN;
 const IDENTITY_PREFIX: &str = "evdev#";
@@ -140,6 +149,7 @@ impl PendingMotion {
 
 pub struct InputState {
     pending: Mutex<PendingMotion>,
+    signal: InputSignal,
     left: ButtonLatch,
     right: ButtonLatch,
     middle_clicked: AtomicBool,
@@ -165,6 +175,7 @@ impl InputState {
     pub const fn new() -> Self {
         Self {
             pending: Mutex::new(PendingMotion::EMPTY),
+            signal: InputSignal::new(),
             left: ButtonLatch::new(),
             right: ButtonLatch::new(),
             middle_clicked: AtomicBool::new(false),
@@ -207,13 +218,17 @@ impl InputState {
             self.ignored_events.fetch_add(1, Ordering::Relaxed);
             return;
         }
+        let mut wake = report.buttons & USED_BUTTON_FLAGS != 0;
         if report.absolute {
             self.absolute_events.fetch_add(1, Ordering::Relaxed);
         } else if moved {
-            self.add_motion(report.dx, report.time_ns);
+            wake |= report.dx != 0 && self.add_motion(report.dx, report.time_ns);
             self.move_events.fetch_add(1, Ordering::Relaxed);
         }
         self.apply_buttons(report.buttons);
+        if wake {
+            self.signal.post();
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -249,12 +264,16 @@ impl InputState {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn add_motion(&self, dx: i32, time_ns: u64) {
+    /// True for the first report since the last take: the control loop has
+    /// already been woken for the ones that follow it.
+    fn add_motion(&self, dx: i32, time_ns: u64) -> bool {
         let mut pending = self.pending();
         pending.counts = accumulate_counts(pending.counts, dx);
-        if pending.oldest_ns == 0 {
+        let first = pending.oldest_ns == 0;
+        if first {
             pending.oldest_ns = time_ns;
         }
+        first
     }
 
     fn take_motion(&self) -> Motion {
@@ -509,6 +528,11 @@ pub fn stop() {
     sys::stop();
 }
 
+/// Waits for the next report. False when the time ran out first.
+pub fn wait(timeout: Duration) -> std::io::Result<bool> {
+    STATE.signal.wait(timeout)
+}
+
 pub fn take_motion() -> Motion {
     STATE.take_motion()
 }
@@ -664,4 +688,88 @@ pub fn disambiguate(labels: Vec<String>) -> Vec<String> {
             format!("{label} #{n}")
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn motion(dx: i32, dy: i32) -> Report {
+        Report {
+            dx,
+            dy,
+            time_ns: 1,
+            ..Report::default()
+        }
+    }
+
+    fn button(flags: u16) -> Report {
+        Report {
+            buttons: flags,
+            ..Report::default()
+        }
+    }
+
+    fn woken(state: &InputState) -> bool {
+        state.signal.wait(Duration::ZERO).unwrap()
+    }
+
+    #[test]
+    fn only_the_first_unread_motion_wakes_the_control_loop() {
+        let state = InputState::new();
+        state.process(1, motion(5, 0));
+        state.process(1, motion(7, 0));
+        assert!(woken(&state));
+        // The counts are still waiting, so another report needs no new wake-up.
+        state.process(1, motion(1, 0));
+        assert!(!woken(&state));
+        assert_eq!(state.take_motion().counts, 13);
+        state.process(1, motion(-3, 0));
+        assert!(woken(&state));
+    }
+
+    #[test]
+    fn buttons_wake_the_loop_even_while_motion_is_unread() {
+        let state = InputState::new();
+        state.process(1, motion(5, 0));
+        assert!(woken(&state));
+        for flags in [
+            RI_MOUSE_LEFT_BUTTON_DOWN,
+            RI_MOUSE_LEFT_BUTTON_UP,
+            RI_MOUSE_MIDDLE_BUTTON_DOWN,
+        ] {
+            state.process(1, button(flags));
+            assert!(woken(&state));
+        }
+    }
+
+    #[test]
+    fn vertical_motion_and_the_wheel_do_not_wake_the_loop() {
+        const WHEEL: u16 = 0x0400;
+        let state = InputState::new();
+        state.process(1, motion(0, 3));
+        state.process(1, button(WHEEL));
+        assert!(!woken(&state));
+        // They must not hide the steering report that follows either.
+        state.process(1, motion(5, 3));
+        assert!(woken(&state));
+        assert_eq!(state.take_motion().counts, 5);
+    }
+
+    #[test]
+    fn other_mice_absolute_and_empty_reports_do_not_wake_the_loop() {
+        let state = InputState::new();
+        state.accepted_device.store(1, Ordering::Release);
+        state.process(2, motion(5, 0));
+        state.process(2, button(RI_MOUSE_LEFT_BUTTON_DOWN));
+        state.process(1, motion(0, 0));
+        state.process(
+            1,
+            Report {
+                absolute: true,
+                ..motion(5, 0)
+            },
+        );
+        assert!(!woken(&state));
+    }
 }

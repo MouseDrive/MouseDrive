@@ -1,3 +1,5 @@
+mod input_signal;
+
 use std::ffi::{OsStr, c_void};
 use std::path::Path;
 use std::process::Command;
@@ -19,6 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::priority::{PrioritySlot, ThreadPriority, log_outcome, win32_error_code};
+
+pub(crate) use input_signal::InputSignal;
 
 const TIMERR_NOERROR: u32 = 0;
 

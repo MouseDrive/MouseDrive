@@ -15,7 +15,9 @@ pub use linux::{
     tighten_timer_slack, watch_termination_signals, window_exists,
 };
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{Wake, drain, poll, pollfd};
+pub(crate) use linux::{InputSignal, Wake, drain, poll, pollfd};
+#[cfg(windows)]
+pub(crate) use win::InputSignal;
 #[cfg(windows)]
 pub use win::{
     CursorLock, TimerResolution as ProcessGuard, alert, child_command, environment_summary,
@@ -166,7 +168,10 @@ pub fn inset_clip_rect(
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+
     #[test]
     fn cursor_lock_releases_focus_without_switching_to_another_app() {
         let mut target = CursorLockTarget::default();
@@ -210,5 +215,33 @@ mod tests {
         assert_eq!(target.target(), None);
         assert_eq!(inset_clip_rect(-800, 0, 0, 600), Some((-796, 4, -4, 596)));
         assert_eq!(inset_clip_rect(0, 0, 0, 5), None);
+    }
+
+    #[test]
+    fn input_signal_keeps_one_early_post_and_otherwise_times_out() {
+        let signal = InputSignal::new();
+        let (short, long) = (Duration::from_millis(5), Duration::from_secs(10));
+        assert!(!signal.wait(short).unwrap());
+        assert!(!signal.wait(Duration::ZERO).unwrap());
+        signal.post();
+        signal.post();
+        let start = Instant::now();
+        assert!(signal.wait(long).unwrap());
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(!signal.wait(short).unwrap());
+    }
+
+    #[test]
+    fn input_signal_wakes_a_thread_that_is_already_waiting() {
+        let signal = InputSignal::new();
+        let start = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                signal.post();
+            });
+            assert!(signal.wait(Duration::from_secs(10)).unwrap());
+        });
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

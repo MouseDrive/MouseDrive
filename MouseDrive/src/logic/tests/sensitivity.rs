@@ -64,6 +64,30 @@ fn equal_distances_at_different_speeds_and_tick_rates() {
 }
 
 #[test]
+fn a_slow_polling_mouse_gets_the_same_gain_at_every_tick_length() {
+    // A 125 Hz mouse at 12 counts/ms delivers 96 counts in one tick out of
+    // several, so a short tick sees a burst far above the real hand speed.
+    // 200 ms stays clear of full lock.
+    const REPORT_MS: i64 = 8;
+    const TRAVEL_MS: i64 = 200;
+    let c = Config::from_toml_str(DYNAMIC).unwrap();
+    let mean_gain = |dt: i64| {
+        let mut s = MouseDriveState::new();
+        for i in 0..TRAVEL_MS / dt {
+            let counts = if i * dt % REPORT_MS == 0 { 96 } else { 0 };
+            drive(&mut s, &c, counts, dt as f64, None);
+        }
+        s.steering / (TRAVEL_MS / REPORT_MS * 96) as f64 / c.tuning.mouse_sens
+    };
+    let reference = mean_gain(4);
+    for dt in [1, 2, 8] {
+        let gain = mean_gain(dt);
+        println!("125 Hz mouse, {dt} ms ticks: {gain:.3}x, 4 ms {reference:.3}x");
+        assert!((gain / reference - 1.).abs() < 0.05, "{dt} ms: {gain}");
+    }
+}
+
+#[test]
 fn dpi_compensation_recenter_and_invalid_dt() {
     let c = Config::from_toml_str(DYNAMIC).unwrap();
     let mut scaled = c.clone();
