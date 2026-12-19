@@ -1,6 +1,7 @@
 use super::*;
 
 mod controls;
+mod countersteer;
 mod damping;
 mod pedals;
 mod sensitivity;
@@ -427,7 +428,7 @@ fn countersteer_does_not_accelerate_a_still_outward_target_or_slow_a_fast_filter
     let mut s = MouseDriveState::new();
     tick(&mut s, &c, 1365, false, 4.0);
     tick(&mut s, &c, -100, false, 4.0);
-    close(s.countersteer_left_ms, 0.0);
+    assert!(!s.countersteer.active());
     for tau in [0.0, 2.0, 5.0] {
         c.tuning.steering_smoothing_ms = tau;
         let mut fast = steering_at_rest(&c, 1365);
@@ -465,32 +466,60 @@ fn small_slow_and_outward_inputs_do_not_trigger_countersteer() {
             tick(&mut a, &c, dx, false, ms);
             tick(&mut b, &fast, dx, false, ms);
             close(a.steering_output(), b.steering_output());
-            close(b.countersteer_left_ms, 0.0);
+            assert!(!b.countersteer.active());
         }
     }
 }
 
 #[test]
-fn countersteer_window_expires_and_cancels_on_new_input_or_reset() {
+fn countersteer_needs_the_same_hand_speed_at_every_tick_length() {
+    let mut c = Config::default();
+    c.tuning.steering_mode = SteeringMode::Filtered.to_i32();
+    c.tuning.steering_layers.countersteer = true;
+    // The threshold is about 5.5 counts/ms at the default sensitivity.
+    for (counts_per_ms, triggers) in [(4, false), (8, true)] {
+        for dt in [0.5, 1.0, 2.0, 4.0] {
+            let mut s = steering_at_rest(&c, 1365);
+            for _ in 0..(16.0 / dt) as usize {
+                let dx = -(f64::from(counts_per_ms) * dt) as i64;
+                tick(&mut s, &c, dx, false, dt);
+            }
+            assert_eq!(
+                s.countersteer.active(),
+                triggers,
+                "{counts_per_ms} counts/ms, {dt} ms ticks"
+            );
+        }
+    }
+}
+
+#[test]
+fn countersteer_fades_out_and_cancels_on_opposite_input_or_reset() {
     let mut c = Config::default();
     c.tuning.steering_mode = SteeringMode::Filtered.to_i32();
     c.tuning.steering_layers.countersteer = true;
     let mut s = steering_at_rest(&c, 1365);
     let before = s.steering_output();
     tick(&mut s, &c, -1365, false, 4.0);
-    close(s.countersteer_left_ms, 16.0);
+    assert!(s.countersteer.active());
     let mut changed = s.clone();
     tick(&mut changed, &c, 50, false, 4.0);
-    close(changed.countersteer_left_ms, 0.0);
+    assert!(!changed.countersteer.active());
     let mut reset = s.clone();
     reset.reset_steering();
-    close(reset.countersteer_left_ms, 0.0);
+    assert!(!reset.countersteer.active());
     tick(&mut s, &c, 0, false, 20.0);
-    close(s.countersteer_left_ms, 0.0);
+    // 20 ms at full strength, then 4 ms of a 60 ms linear fade.
+    let fast_ms: f64 = 20.0 + 4.0 * (1.0 - 2.0 / 60.0);
     close(
         s.steering_output(),
-        before * (-20.0_f64 / 5.0 - 4.0 / 13.9).exp(),
+        before * (-fast_ms / 5.0 - (24.0 - fast_ms) / 13.9).exp(),
     );
+    assert!(s.countersteer.active());
+    tick(&mut s, &c, 0, false, 50.0);
+    assert!(s.countersteer.active());
+    tick(&mut s, &c, 0, false, 7.0);
+    assert!(!s.countersteer.active());
 }
 
 #[test]
@@ -511,7 +540,7 @@ fn countersteer_respects_output_limit_and_does_not_change_the_goal() {
         close(s.steering, normal.steering);
         close(previous - s.steering_output(), 0.004);
         if !matches!(mode, SteeringMode::Filtered | SteeringMode::Adaptive) {
-            close(s.countersteer_left_ms, 0.0);
+            assert!(!s.countersteer.active());
         }
     }
 }
@@ -537,7 +566,7 @@ fn countersteer_keeps_both_filters_bounded_during_repeated_reversals() {
             assert!(!s.repair_non_finite());
             assert!(s.steering_output().abs() <= 1.0);
             assert!((s.steering_output() - old).abs() <= 0.003 * dt.min(MAX_TICK_DT_MS) + 1e-12);
-            if s.countersteer_left_ms > 0.0 {
+            if s.countersteer.active() {
                 active += 1;
             }
         }
@@ -550,12 +579,12 @@ fn countersteer_toggle_clears_the_window_without_restarting_the_filter() {
     let mut c = Config::from_toml_str(ADAPTIVE_EXPO_KONTRA).unwrap();
     let mut s = steering_at_rest(&c, 2730);
     tick(&mut s, &c, -2730, false, 4.0);
-    assert!(s.countersteer_left_ms > 0.0);
+    assert!(s.countersteer.active());
     let filter = s.adaptive;
     let old = c.tuning.clone();
     c.tuning.steering_layers.countersteer = false;
     s.reseed_after_config_change(&old, &c.tuning);
-    close(s.countersteer_left_ms, 0.0);
+    assert!(!s.countersteer.active());
     assert!(s.mode_blend.is_none());
     assert_eq!(filter, s.adaptive);
 }

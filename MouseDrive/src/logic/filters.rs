@@ -134,7 +134,7 @@ impl OneEuro {
             let cutoff = min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs();
             let mut alpha = smoothing_factor(step, cutoff);
             if fast_s > 0.0 {
-                alpha = alpha.max(ema_alpha(step * 1000.0, super::COUNTERSTEER_TAU_MS));
+                alpha = alpha.max(ema_alpha(step * 1000.0, super::countersteer::FAST_TAU_MS));
                 fast_s -= step;
             }
             self.x_hat += alpha * (x - self.x_hat);

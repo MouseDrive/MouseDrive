@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 
+mod countersteer;
 pub mod filters;
 mod sensitivity;
 
@@ -8,6 +9,7 @@ mod tests;
 
 use crate::config::{BrakeTrailMode, Config, Tuning};
 use crate::output::OutputFrame;
+use countersteer::Countersteer;
 use filters::{OneEuro, SteeringDamper, ema_alpha};
 
 pub const STEERING_RANGE: f64 = 16383.0;
@@ -162,12 +164,6 @@ const DEADZONE_MAX_SHARE: f64 = 0.9;
 
 const MODE_BLEND_MS: f64 = 100.0;
 
-const COUNTERSTEER_WINDOW_MS: f64 = 20.0;
-const COUNTERSTEER_TAU_MS: f64 = 5.0;
-const COUNTERSTEER_MIN_DEFLECTION: f64 = 0.02;
-const COUNTERSTEER_MIN_MOTION: f64 = 0.002;
-const COUNTERSTEER_MIN_SPEED_PER_S: f64 = 1.0;
-
 const SPRING_STRENGTH_MAX: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -220,7 +216,7 @@ pub struct MouseDriveState {
     pub steering: f64,
     pub steering_filtered: f64,
     ema_position: f64,
-    countersteer_left_ms: f64,
+    countersteer: Countersteer,
     pending_rate_pct_s: f64,
     adaptive: OneEuro,
     damper: SteeringDamper,
@@ -264,7 +260,7 @@ impl MouseDriveState {
             steering: 0.0,
             steering_filtered: 0.0,
             ema_position: 0.0,
-            countersteer_left_ms: 0.0,
+            countersteer: Countersteer::default(),
             pending_rate_pct_s: 0.0,
             adaptive: OneEuro::default(),
             damper: SteeringDamper::default(),
@@ -337,7 +333,7 @@ impl MouseDriveState {
         self.steering = 0.0;
         self.steering_filtered = 0.0;
         self.ema_position = 0.0;
-        self.countersteer_left_ms = 0.0;
+        self.countersteer.reset();
         self.pending_rate_pct_s = 0.0;
         self.adaptive.reset();
         self.damper.reset();
@@ -364,9 +360,9 @@ impl MouseDriveState {
             self.steering,
             self.steering_filtered,
             self.ema_position,
-            self.countersteer_left_ms,
             self.pending_rate_pct_s,
-        ]) && self.adaptive.is_finite()
+        ]) && self.countersteer.is_finite()
+            && self.adaptive.is_finite()
             && self.damper.is_finite()
             && self.sensitivity.is_finite()
             && self.mode_blend.is_none_or(|b| {
@@ -440,7 +436,7 @@ impl MouseDriveState {
             }
             self.damper.reset();
         }
-        self.countersteer_left_ms = 0.0;
+        self.countersteer.reset();
         if old.throttle_rise_curve != new.throttle_rise_curve
             || old.throttle_fall_curve != new.throttle_fall_curve
         {
@@ -556,9 +552,10 @@ impl MouseDriveState {
         let fast_ms = if t.steering_layers.countersteer
             && matches!(mode, SteeringMode::Filtered | SteeringMode::Adaptive)
         {
-            self.countersteer_time(raw, shaped, dt_ms)
+            self.countersteer
+                .step(raw, self.steering_filtered, shaped, dt_ms)
         } else {
-            self.countersteer_left_ms = 0.0;
+            self.countersteer.reset();
             0.0
         };
         let filtered = self.filter_steering(mode, t, shaped, sat_range, dt_ms, fast_ms);
@@ -573,30 +570,6 @@ impl MouseDriveState {
         self.steering_filtered = self
             .limit_rate(goal, config.steering_max_rate_pct_s, dt_ms)
             .clamp(-sat_range, sat_range);
-    }
-
-    fn countersteer_time(&mut self, motion: f64, target: f64, dt_ms: f64) -> f64 {
-        // Compare real mouse travel with the last output. Spring motion alone
-        // cannot trigger this, nor can an input still chasing an outward target.
-        if motion != 0.0 {
-            let previous = self.steering_filtered;
-            let min_motion =
-                COUNTERSTEER_MIN_MOTION.max(COUNTERSTEER_MIN_SPEED_PER_S * dt_ms / 1000.0);
-            let correcting = dt_ms > 0.0
-                && motion.abs() >= min_motion * STEERING_RANGE
-                && motion * previous < 0.0
-                && (target - previous) * motion > 0.0;
-            if !correcting {
-                self.countersteer_left_ms = 0.0;
-            } else if previous.abs() >= COUNTERSTEER_MIN_DEFLECTION * STEERING_RANGE {
-                // Near center an existing correction may finish, but small
-                // oscillations cannot start or extend the window.
-                self.countersteer_left_ms = COUNTERSTEER_WINDOW_MS;
-            }
-        }
-        let used = self.countersteer_left_ms.min(dt_ms);
-        self.countersteer_left_ms -= used;
-        used
     }
 
     fn limit_rate(&mut self, goal: f64, max_rate_pct_s: f64, dt_ms: f64) -> f64 {
@@ -647,7 +620,7 @@ impl MouseDriveState {
             SteeringMode::Filtered => {
                 let tau = t.steering_smoothing_ms;
                 if fast_ms > 0.0 {
-                    let fast_alpha = ema_alpha(fast_ms, tau.min(COUNTERSTEER_TAU_MS));
+                    let fast_alpha = ema_alpha(fast_ms, tau.min(countersteer::FAST_TAU_MS));
                     self.ema_position += (target - self.ema_position) * fast_alpha;
                 }
                 let alpha = ema_alpha(dt_ms - fast_ms, tau);
