@@ -29,7 +29,7 @@ impl App {
         let items = [
             (
                 Tab::Steering,
-                cx.pal.accent,
+                cx.pal.steering,
                 cx.s.mode_names
                     [mousedrive::logic::SteeringMode::from_i32(t.steering_mode).to_i32() as usize]
                     .to_owned(),

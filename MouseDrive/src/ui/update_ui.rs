@@ -3,6 +3,8 @@
 use eframe::egui::{Button, OpenUrl, Response, RichText, Ui};
 use mousedrive::config::Config;
 
+use super::page::under;
+use super::rows::check_row;
 use super::theme::text_on;
 use super::widgets::Cx;
 use crate::lang::Strings;
@@ -106,11 +108,12 @@ impl UpdaterUi {
     }
 
     pub fn section(&self, ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
-        ui.add_space(4.0);
-        ui.checkbox(&mut cfg.auto_check_updates, cx.s.upd_auto_check);
+        let default = Config::default().auto_check_updates;
+        let label = (cx.s.upd_auto_check, cx.s.upd_auto_check);
+        check_row(ui, cx, label, &mut cfg.auto_check_updates, default);
         let status = self.checker.status();
         let can_check = !self.busy() && status != UpdateStatus::ReadyToRestart;
-        ui.horizontal(|ui| {
+        under(ui, |ui| {
             if ui
                 .add_enabled(can_check, Button::new(cx.s.upd_check_now))
                 .clicked()

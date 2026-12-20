@@ -17,12 +17,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts stay at least 0.5 ms apart.
 - **Diagnostics.** The loop line shows the setting as *idle rate* instead of
   *target*, because the measured rate now rises with mouse movement.
+- **Settings pages.** Every setting is one row with the same columns: name,
+  slider, value and a button that restores its default. The nested boxes, the
+  explanations between the settings and the panel on the right are gone; the
+  explanations are in the tooltips. A narrow strip above the tuning pages
+  shows the live output. Clutch and handbrake output is on the Overview page.
+- **Sliders.** A slider no longer jumps when you grab its handle off-centre.
+  Click a row to select it, then use the left and right arrow keys, Page Up,
+  Page Down or the mouse wheel; Shift makes the steps finer and Delete
+  restores the default. The wheel scrolls the page unless the pointer is on
+  the selected row. Quick steps in a row are one undo entry.
+- **Brake page.** The brake graph stays in view while you scroll, and it
+  zooms in on the phase of the setting you select.
+- **Profile bar.** Undo, Redo, A/B, Manage and Save always stay in the same
+  place and are greyed out when there is nothing to do.
+- **Keyboard.** Ctrl+Z, Ctrl+Y and Ctrl+S now also work while a slider or a
+  button is selected.
 - **Colours and logo.** The logo in the window now has the same red and cream
-  as the app icon. The interface uses neutral dark greys; throttle is green,
-  brake red, clutch blue and handbrake white. Text has a contrast of at least
-  4.5:1; gauges, chart traces and the outlines of buttons, switches and bars
-  have at least 3:1. The colour-blind palette now uses blue for throttle,
-  orange for brake and yellow for clutch.
+  as the app icon. The interface is near-black with a blue accent; steering is
+  blue, throttle green, brake red, clutch amber and handbrake white. Text has
+  a contrast of at least 4.5:1; gauges, chart traces and the outlines of
+  buttons, switches and bars have at least 3:1. The colour-blind palette now
+  uses white for steering, blue for throttle, orange for brake, yellow for
+  clutch and magenta for handbrake. The limit marks on the gauges have dark
+  edges, so they show on every colour.
 
 ## [0.7.1] - 2026-12-03
 

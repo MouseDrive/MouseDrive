@@ -11,8 +11,9 @@ use mousedrive::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP};
 
 use super::brake_tab::phase_index;
 use super::theme;
-use super::widgets::{Cx, MouseButton, bar, key_text, keycap, mouse_icon, steering_bar};
-use crate::lang::Lang;
+use super::widgets::{
+    Cx, MouseButton, bar, key_text, keycap, mouse_icon, signed_pct, steering_bar,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -88,7 +89,7 @@ fn wheel(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
     }
     let scale = (r.width() / 250.).min(0.98);
     let angle = 2.35 * value.clamp(-1., 1.) as f32;
-    let accent = cx.pal.accent;
+    let accent = cx.pal.steering;
     let radial = |a: f32, r: f32| center + vec2(a.sin(), -a.cos()) * r * scale;
     let arc = |from: f32, to: f32, r: f32, width: f32, color| {
         let points = (0..=72)
@@ -211,35 +212,6 @@ fn wheel(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
     resp.on_hover_text(cx.s.home_desc);
 }
 
-pub fn inline(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, tab: super::Tab) {
-    let axis = match tab {
-        super::Tab::Throttle => 1,
-        super::Tab::Brake => 2,
-        _ => 0,
-    };
-    theme::card(ui, |ui| gauge(ui, cx, snap, cfg, axis));
-}
-
-pub fn compact(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
-    ui.label(RichText::new(cx.s.live_title).size(19.).strong());
-    theme::hint(ui, cx.s.live_desc);
-    ui.add_space(6.);
-    theme::card(ui, |ui| {
-        for i in 0..3 {
-            if i != 0 {
-                ui.add_space(6.);
-                ui.separator();
-                ui.add_space(6.);
-            }
-            gauge(ui, cx, snap, cfg, i);
-        }
-        extra_pedals(ui, cx, snap, cfg);
-    });
-    ui.add_space(6.);
-    ui.label(RichText::new(cx.s.learn_title).size(14.).color(theme::TEXT));
-    theme::hint(ui, cx.s.learn_desc);
-}
-
 fn extra_pedals(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     for (enabled, name, value, marker, color, tip) in [
         (
@@ -300,7 +272,7 @@ fn gauge(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, axis: usize) {
         0 => (
             cx.s.g_steering,
             f.steering,
-            cx.pal.accent,
+            cx.pal.steering,
             cx.s.steer_bar_tip,
         ),
         1 => (
@@ -372,16 +344,6 @@ fn gauge(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config, axis: usize) {
     }
 }
 
-fn signed_pct(lang: Lang, value: f64) -> String {
-    let shown = lang.pct(value.abs(), 0);
-    let nonzero = shown.chars().any(|c| c.is_ascii_digit() && c != '0');
-    if value < 0.0 && nonzero {
-        format!("−{shown}")
-    } else {
-        shown
-    }
-}
-
 fn gears(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     ui.horizontal_wrapped(|ui| {
         if cfg.gear_keys_enabled {
@@ -390,7 +352,7 @@ fn gears(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
                 (cfg.gear_down_key, cx.s.key_gear_down, BUTTON_GEAR_DOWN),
             ] {
                 let pressed = snap.frame.buttons & button != 0;
-                keycap(ui, &key_text(cx.s, key), pressed.then_some(cx.pal.accent));
+                keycap(ui, &key_text(cx.s, key), pressed.then_some(theme::ACCENT));
                 ui.label(RichText::new(label).size(14.).color(theme::MUTED));
                 ui.add_space(5.);
             }

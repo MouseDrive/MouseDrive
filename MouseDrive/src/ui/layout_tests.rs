@@ -1,9 +1,14 @@
 //! Exercise the actual egui panels without opening a window or starting the control loop.
 use super::*;
 use eframe::egui::{Event, FullOutput, PointerButton, Pos2, RawInput, Rect, Shape, Vec2, vec2};
+use mousedrive::profiles::ProfileStore;
 use mousedrive::status::{AppStatus, Connection};
 
-fn app(language: i32) -> App {
+pub(super) fn app(language: i32) -> App {
+    app_with(language, None)
+}
+
+pub(super) fn app_with(language: i32, store: Option<ProfileStore>) -> App {
     let config = Config {
         language,
         auto_check_updates: false,
@@ -14,7 +19,7 @@ fn app(language: i32) -> App {
         disk: Some(config.clone()),
         config,
         config_path: None,
-        store: None,
+        store,
         notices: Vec::new(),
     };
     let mut app = App::new(
@@ -31,7 +36,7 @@ fn app(language: i32) -> App {
     app
 }
 
-fn draw(ctx: &Context, app: &mut App, size: Vec2, events: Vec<Event>) -> FullOutput {
+pub(super) fn draw(ctx: &Context, app: &mut App, size: Vec2, events: Vec<Event>) -> FullOutput {
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
         events,
@@ -45,7 +50,37 @@ fn draw(ctx: &Context, app: &mut App, size: Vec2, events: Vec<Event>) -> FullOut
     output
 }
 
-fn visible(output: &FullOutput, label: &str) -> Pos2 {
+/// A whole frame in the order `App::ui` uses, at a chosen time.
+fn frame(ctx: &Context, app: &mut App, now_ms: f64, events: Vec<Event>) -> FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 680.))),
+        time: Some(now_ms / 1000.),
+        events,
+        ..Default::default()
+    };
+    app.apply_view(ctx);
+    let cx = app.cx();
+    let mut output = ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx().clone();
+        app.shortcuts(&ctx, &cx);
+        app.render_panels(ui, &cx, now_ms);
+        app.push(&ctx, now_ms);
+    });
+    output.textures_delta.clear();
+    output
+}
+
+pub(super) fn key(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+pub(super) fn visible(output: &FullOutput, label: &str) -> Pos2 {
     output
         .shapes
         .iter()
@@ -61,7 +96,7 @@ fn visible(output: &FullOutput, label: &str) -> Pos2 {
         .unwrap_or_else(|| panic!("Missing or clipped label {label}"))
 }
 
-fn click(ctx: &Context, app: &mut App, size: Vec2, pos: Pos2) {
+pub(super) fn click(ctx: &Context, app: &mut App, size: Vec2, pos: Pos2) {
     for pressed in [true, false] {
         let click = Event::PointerButton {
             pos,
@@ -191,6 +226,57 @@ fn setup_request_is_consumed_once_and_keeps_the_profile() {
     app.tab = Tab::Steering;
     let output = draw(&ctx, &mut app, size, vec![]);
     assert_eq!(app.tab, Tab::Steering);
-    visible(&output, app.cx().s.live_title);
+    visible(&output, app.cx().s.sens);
     assert_eq!(&cfg, app.session.config());
+}
+
+/// Tabs to the first control that is not a text field.
+fn focus_a_control(ctx: &Context, app: &mut App) {
+    for _ in 0..12 {
+        let _ = frame(ctx, app, 0., vec![key(Key::Tab, Modifiers::NONE)]);
+        let _ = frame(ctx, app, 0., vec![]);
+        if ctx.egui_wants_keyboard_input() && !ctx.text_edit_focused() {
+            return;
+        }
+    }
+    panic!("No control took the focus");
+}
+
+#[test]
+fn a_focused_control_leaves_undo_and_the_driving_keys_alone() {
+    let ctx = Context::default();
+    let mut app = app(0);
+    app.tab = Tab::Steering;
+    focus_a_control(&ctx, &mut app);
+    assert_eq!(app.keyboard_state(&ctx), 0);
+
+    app.session.config_mut().tuning.mouse_sens = 4.;
+    let _ = frame(&ctx, &mut app, 1000., vec![]);
+    let undo = key(Key::Z, Modifiers::COMMAND);
+    let _ = frame(&ctx, &mut app, 2000., vec![undo]);
+    assert_eq!(app.session.config().tuning.mouse_sens, 3.);
+
+    // The same key must not step a setting and shift a gear at once.
+    app.session.config_mut().gear_up_key = 0x26;
+    assert_eq!(app.keyboard_state(&ctx), KEYBOARD_TEXT);
+}
+
+#[test]
+fn quick_steps_share_one_undo_entry_and_a_pause_starts_another() {
+    let ctx = Context::default();
+    let mut app = app(0);
+    let _ = frame(&ctx, &mut app, 0., vec![]);
+    for (now_ms, sens) in [(100., 3.1), (300., 3.2), (500., 3.3)] {
+        app.session.config_mut().tuning.mouse_sens = sens;
+        let _ = frame(&ctx, &mut app, now_ms, vec![]);
+    }
+    let _ = frame(&ctx, &mut app, 1200., vec![]);
+    app.session.config_mut().tuning.mouse_sens = 3.4;
+    let _ = frame(&ctx, &mut app, 1300., vec![]);
+    let _ = frame(&ctx, &mut app, 2000., vec![]);
+
+    app.session.undo();
+    assert_eq!(app.session.config().tuning.mouse_sens, 3.3);
+    app.session.undo();
+    assert_eq!(app.session.config().tuning.mouse_sens, 3.);
 }

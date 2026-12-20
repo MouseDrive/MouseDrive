@@ -5,8 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use eframe::egui::containers::menu::{MenuButton, is_in_menu};
 use eframe::egui::{
-    Button, ComboBox, Context, Id, Key, Modal, RichText, Role, TextEdit, Ui, WidgetInfo,
+    Align, Button, Color32, ComboBox, Context, Id, Key, Layout, Modal, Painter, Pos2, RichText,
+    Shape, Stroke, TextEdit, Ui, vec2,
 };
 use mousedrive::config::Tuning;
 use mousedrive::control::{AbSide, Command, Shared, Snapshot};
@@ -19,11 +21,16 @@ use mousedrive::profiles::{
 use mousedrive::session::Session;
 
 use super::notices::{Level, Notice, Notices};
+use super::page::quiet;
+use super::rows::icon_button;
 use super::startup::{backup_result_notice_for, profile_corrected_notice};
+use super::theme::primary_button;
 use super::widgets::Cx;
 use crate::lang::{Strings, fill};
 
 const DIALOG_WIDTH: f32 = 340.0;
+/// Room for the side that is being tried, so that the bar does not move when it appears.
+const COMPARE_WIDTH: f32 = 68.0;
 #[cfg(windows)]
 const FILE_MANAGER: &str = "explorer";
 #[cfg(target_os = "linux")]
@@ -143,54 +150,45 @@ impl ProfilesUi {
         };
         ui.menu_button(label, |ui| {
             ui.set_min_width(220.);
-            ui.with_layout(
-                eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
-                |ui| self.combo(ui, cx, env),
-            );
-            self.actions(ui, cx, env);
+            self.combo(ui, cx, env);
+            ui.horizontal(|ui| history_buttons(ui, cx, env.session));
+            compare_menu(ui, cx, env);
+            self.menu(ui, cx, env);
+            self.save_button(ui, cx, env);
+            pending_note(ui, cx, env.snap);
         });
     }
 
+    /// Fills the bar from the right edge. Each part keeps its place while it cannot be used, so
+    /// that nothing moves under the pointer.
     pub fn bar(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
         if self.store.is_none() {
             return;
         }
-        use eframe::egui::{Align, Layout};
         let layout = Layout::right_to_left(Align::Center).with_main_wrap(true);
         ui.with_layout(layout, |ui| {
-            self.actions(ui, cx, env);
+            self.save_button(ui, cx, env);
+            quiet(ui, |ui| {
+                self.menu(ui, cx, env);
+                compare_menu(ui, cx, env);
+            });
+            history_buttons(ui, cx, env.session);
             self.combo(ui, cx, env);
+            pending_note(ui, cx, env.snap);
         });
     }
-    fn actions(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
-        let saving = self.saving_current(env.session);
-        let dirty = env.session.is_dirty() && !saving;
-        if saving {
-            ui.spinner();
-            ui.label(cx.s.saving);
-        } else if dirty
-            && super::theme::primary_button(ui, cx.s.btn_save)
-                .on_hover_text(format!(
-                    "{}\n{}\n{}",
-                    cx.s.profile_unsaved, cx.s.save_hint, cx.s.tip_unsaved
-                ))
-                .clicked()
-        {
-            self.save_active(cx.s, env.session, env.notices);
+
+    fn save_button(&mut self, ui: &mut Ui, cx: &Cx, env: &mut Env) {
+        let s = cx.s;
+        if self.saving_current(env.session) || !env.session.is_dirty() {
+            let resting = Button::new(s.btn_save).fill(Color32::TRANSPARENT);
+            ui.add_enabled(false, resting)
+                .on_disabled_hover_text(s.profile_saved);
+            return;
         }
-        self.menu(ui, cx, env);
-        if env.session.can_undo() || env.session.can_redo() {
-            history_buttons(ui, cx, env.session);
-        }
-        let compare_label = match env.snap.ab_side {
-            Some(AbSide::A) => "A/B: A",
-            Some(AbSide::B) => "A/B: B",
-            None => "A/B",
-        };
-        ui.menu_button(compare_label, |ui| ab_controls(ui, cx, env));
-        if env.snap.pending_apply {
-            ui.spinner();
-            ui.label(RichText::new(cx.s.pending_apply).weak());
+        let tip = format!("{}\n{}\n{}", s.profile_unsaved, s.save_hint, s.tip_unsaved);
+        if primary_button(ui, s.btn_save).on_hover_text(tip).clicked() {
+            self.save_active(s, env.session, env.notices);
         }
     }
 
@@ -213,18 +211,13 @@ impl ProfilesUi {
                     .response
             })
             .inner;
-        let label = ui
-            .label(
-                RichText::new(cx.s.profile)
-                    .size(14.)
-                    .color(super::theme::MUTED),
-            )
-            .on_hover_text(if env.session.is_dirty() {
-                cx.s.save_short
-            } else {
-                cx.s.profile_saved
-            });
-        combo.labelled_by(label.id);
+        ui.ctx()
+            .accesskit_node_builder(combo.id, |node| node.set_label(cx.s.profile));
+        combo.on_hover_text(if env.session.is_dirty() {
+            cx.s.save_short
+        } else {
+            cx.s.profile_saved
+        });
         if let Some(name) = chosen {
             self.request_switch(name, cx.s, env);
         }
@@ -611,27 +604,76 @@ fn close_choice(choice: Option<Choice>, should_close: bool) -> Option<Choice> {
 }
 
 fn history_buttons(ui: &mut Ui, cx: &Cx, session: &mut Session) {
-    let (can_undo, can_redo) = (session.can_undo(), session.can_redo());
-    // The window toolbar is right-aligned, the compact menu runs top to bottom.
-    let mut items = [
-        (true, can_undo, "⟲", cx.s.btn_undo),
-        (false, can_redo, "⟳", cx.s.btn_redo),
-    ];
-    if ui.layout().prefer_right_to_left() {
-        items.reverse();
+    let undo = (session.can_undo(), cx.s.btn_undo, undo_icon as Icon);
+    let redo = (session.can_redo(), cx.s.btn_redo, redo_icon as Icon);
+    let button = |ui: &mut Ui, (enabled, name, icon): (bool, &str, Icon)| {
+        ui.add_enabled_ui(enabled, |ui| {
+            let side = ui.spacing().interact_size.y;
+            let (id, rect) = ui.allocate_space(vec2(side, side));
+            icon_button(ui, rect, id, name, icon).clicked()
+        })
+        .inner
+    };
+    // The bar runs from right to left, the compact menu from left to right.
+    let (undone, redone) = if ui.layout().prefer_right_to_left() {
+        let redone = button(ui, redo);
+        (button(ui, undo), redone)
+    } else {
+        (button(ui, undo), button(ui, redo))
+    };
+    if undone {
+        session.undo();
     }
-    for (undo, enabled, icon, label) in items {
-        let button = ui
-            .add_enabled(enabled, Button::new(icon))
-            .on_hover_text(label);
-        button.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
-        if button.clicked() {
-            if undo {
-                session.undo();
-            } else {
-                session.redo();
-            }
-        }
+    if redone {
+        session.redo();
+    }
+}
+
+type Icon = fn(&Painter, Pos2, Stroke);
+
+fn undo_icon(p: &Painter, center: Pos2, stroke: Stroke) {
+    history_icon(p, center, stroke, 1.0);
+}
+
+fn redo_icon(p: &Painter, center: Pos2, stroke: Stroke) {
+    history_icon(p, center, stroke, -1.0);
+}
+
+/// An arrow that comes back in a half circle; `side` mirrors it.
+fn history_icon(p: &Painter, center: Pos2, stroke: Stroke, side: f32) {
+    let at = |x: f32, y: f32| center + vec2(side * x, y);
+    let bend = (0..=12).map(|i| {
+        let (sin, cos) = (std::f32::consts::PI * i as f32 / 12.0).sin_cos();
+        at(2.0 + 3.8 * sin, 1.4 - 3.8 * cos)
+    });
+    let path = [at(-6.0, -2.4)]
+        .into_iter()
+        .chain(bend)
+        .chain([at(-1.5, 5.2)])
+        .collect();
+    p.add(Shape::line(path, stroke));
+    let head = vec![at(-2.6, -5.8), at(-6.0, -2.4), at(-2.6, 1.0)];
+    p.add(Shape::line(head, stroke));
+}
+
+fn compare_menu(ui: &mut Ui, cx: &Cx, env: &mut Env) {
+    let label = match env.snap.ab_side {
+        Some(AbSide::A) => "A/B: A",
+        Some(AbSide::B) => "A/B: B",
+        None => "A/B",
+    };
+    if is_in_menu(ui) {
+        ui.menu_button(label, |ui| ab_controls(ui, cx, env));
+        return;
+    }
+    let button = Button::new(label).min_size(vec2(COMPARE_WIDTH, 0.0));
+    MenuButton::from_button(button).ui(ui, |ui| ab_controls(ui, cx, env));
+}
+
+fn pending_note(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
+    if snap.pending_apply {
+        ui.spinner();
+        ui.label(RichText::new(cx.s.pending_apply).weak());
     }
 }
 

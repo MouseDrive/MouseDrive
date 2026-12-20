@@ -6,19 +6,28 @@ mod calibration;
 mod closing;
 mod dashboard;
 mod diag;
+mod editing;
 mod general_tab;
+mod graph;
 mod keybind;
 #[cfg(test)]
 mod layout_tests;
+mod live_strip;
 mod logo;
 mod monitor;
 mod navigation;
 mod notices;
 mod overview;
 mod pacing;
+mod page;
+mod param;
 mod profiles;
 mod repaint;
+mod rows;
+#[cfg(test)]
+mod settings_tests;
 mod setup;
+mod slider;
 mod startup;
 mod status_bar;
 mod steering_tab;
@@ -39,7 +48,7 @@ use eframe::egui::{
 };
 #[cfg(target_os = "linux")]
 use eframe::egui::{OpenUrl, OutputCommand};
-use mousedrive::config::{Config, ConfigError};
+use mousedrive::config::{Config, ConfigError, Tuning};
 use mousedrive::control::{Command, KEYBOARD_BINDING, KEYBOARD_TEXT, Shared, Snapshot};
 use mousedrive::disk::{DiskWriter, JobState, Pending};
 use mousedrive::input::{self, MouseInfo};
@@ -53,6 +62,7 @@ use self::brake_tab::BrakeTab;
 use self::calibration::Calibration;
 use self::closing::CloseState;
 use self::diag::DiagUi;
+use self::editing::{StepRun, shares_keys_with_driving};
 use self::keybind::{KeyBinder, KeyInput, Outcome};
 use self::monitor::{Export, Monitor};
 use self::notices::{Level, Notice, Notices};
@@ -73,8 +83,13 @@ use self::startup::{crashed_notice, rolled_back_notice, updated_notice};
 
 const NAV_WIDTH: f32 = 208.0;
 const WIDE_LAYOUT: f32 = 940.0;
-const LIVE_PANEL_WIDTH: f32 = 260.0;
-const LIVE_PANEL_ROOM: f32 = 860.0;
+const SMALL_PAGE: f32 = 575.0;
+/// From this height on the title and the brake graph stay in place while the rows scroll.
+const PINNED_HEAD: f32 = 600.0;
+/// Below this height even the live strip scrolls with the page.
+const PINNED_STRIP: f32 = 460.0;
+/// The row highlight reaches this far past the text, so it has to be inside the scroll area.
+const PAGE_BLEED: i8 = 12;
 #[cfg(target_os = "linux")]
 const URL_OPENER: &str = "xdg-open";
 
@@ -100,6 +115,24 @@ struct ConfigWrite {
     pending: Pending<Result<(), ConfigError>>,
 }
 
+/// The settings of a page at their defaults, or nothing when they already are.
+fn page_defaults(tab: Tab, t: &Tuning) -> Option<Tuning> {
+    let defaults = match tab {
+        Tab::Steering => steering_tab::steering_defaults(t),
+        Tab::Throttle => throttle_tab::throttle_defaults(t),
+        Tab::Brake => brake_tab::brake_defaults(t),
+        _ => return None,
+    };
+    (defaults != *t).then_some(defaults)
+}
+
+fn page_body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    Frame::new()
+        .inner_margin(Margin::symmetric(PAGE_BLEED, 0))
+        .show(ui, add)
+        .inner
+}
+
 fn lost_write() -> ConfigError {
     ConfigError::Io(io::Error::from(io::ErrorKind::Interrupted))
 }
@@ -120,6 +153,7 @@ pub struct App {
     keybind: KeyBinder,
     calibration: Calibration,
     brake: BrakeTab,
+    steps: StepRun,
     section: general_tab::Section,
     tab: Tab,
     view: Option<(i32, f64)>,
@@ -178,6 +212,7 @@ impl App {
             keybind: KeyBinder::default(),
             calibration: Calibration::default(),
             brake: BrakeTab::default(),
+            steps: StepRun::default(),
             section: general_tab::Section::default(),
             tab: Tab::Overview,
             view: None,
@@ -308,7 +343,7 @@ impl App {
     }
 
     fn shortcuts(&mut self, ctx: &Context, cx: &Cx) {
-        if ctx.egui_wants_keyboard_input() || self.keybind.listening() {
+        if ctx.text_edit_focused() || self.keybind.listening() {
             return;
         }
         self.zoom_keys(ctx);
@@ -445,29 +480,7 @@ impl App {
             });
     }
 
-    fn live_panel(&mut self, ui: &mut Ui, cx: &Cx) -> bool {
-        let visible = self.tab.tuning() && ui.available_width() >= LIVE_PANEL_ROOM;
-        if visible {
-            Panel::right("live_output")
-                .exact_size(LIVE_PANEL_WIDTH)
-                .resizable(false)
-                .frame(
-                    Frame::new()
-                        .fill(theme::BACKGROUND)
-                        .inner_margin(Margin::same(16)),
-                )
-                .show(ui, |ui| {
-                    ScrollArea::vertical()
-                        .id_salt("live_scroll")
-                        .show(ui, |ui| {
-                            dashboard::compact(ui, cx, &self.snap, self.session.config());
-                        });
-                });
-        }
-        visible
-    }
-
-    fn tab_content(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
+    fn tab_content(&mut self, ui: &mut Ui, cx: &Cx) {
         let steer_abs = self.snap.frame.steering.abs();
         match self.tab {
             Tab::Setup => {
@@ -491,15 +504,20 @@ impl App {
                     unsaved: self.session.is_dirty(),
                     tuning: &cfg.tuning,
                 };
-                theme::card(ui, |ui| self.monitor.show(ui, cx, &export));
+                self.monitor.show(ui, cx, &export);
             }
-            Tab::Steering => steering_tab::show(ui, cx, self.session.config_mut()),
+            Tab::Steering => {
+                if steering_tab::show(ui, cx, self.session.config_mut()) {
+                    self.section = general_tab::Section::Connection;
+                    self.tab = Tab::General;
+                }
+            }
             Tab::Throttle => {
                 throttle_tab::show(ui, cx, &mut self.session.config_mut().tuning, steer_abs)
             }
             Tab::Brake => {
                 let tuning = &mut self.session.config_mut().tuning;
-                self.brake.show(ui, cx, tuning, &self.snap, now_ms);
+                self.brake.show(ui, cx, tuning, &self.snap);
             }
             Tab::General => {
                 let env = general_tab::Env {
@@ -517,46 +535,80 @@ impl App {
         }
     }
 
-    fn central_panel(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
-        let has_live_panel = self.live_panel(ui, cx);
-        let small = ui.available_width() < 575.;
-        let margin = if small {
-            Margin::symmetric(12, 8)
-        } else {
-            Margin::symmetric(22, 16)
+    fn page_head(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
+        let s = cx.s;
+        let (title, tip) = match self.tab {
+            Tab::Setup => (s.getting_started, ""),
+            Tab::Overview => (s.home_title, s.home_desc),
+            Tab::Steering => (s.tab_steering, s.steering_intro),
+            Tab::Throttle => (s.tab_throttle, s.throttle_intro),
+            Tab::Brake => (s.tab_brake, s.brake_intro),
+            Tab::General => (s.nav_settings, s.general_intro),
+            Tab::Monitor => (s.nav_monitor, s.monitor_intro),
         };
+        let defaults = page_defaults(self.tab, &self.session.config().tuning);
+        let reset = defaults.is_some().then_some(s.btn_tab_defaults);
+        if page::head(ui, title, tip, reset)
+            && let Some(tuning) = defaults
+        {
+            self.session.config_mut().tuning = tuning;
+        }
+        if self.tab == Tab::Brake {
+            let tuning = &self.session.config().tuning;
+            self.brake.graph(ui, cx, tuning, &self.snap, now_ms);
+        }
+    }
+
+    fn central_panel(&mut self, ui: &mut Ui, cx: &Cx, now_ms: f64) {
+        let window = ui.ctx().content_rect();
+        let small = ui.available_width() < SMALL_PAGE;
+        let outer = if small {
+            Margin::symmetric(0, 8)
+        } else {
+            Margin::symmetric(10, 16)
+        };
+        let strip_on_top = window.height() >= PINNED_STRIP;
+        if self.tab.tuning() && strip_on_top {
+            let margin = outer.left + PAGE_BLEED;
+            let cfg = self.session.config();
+            live_strip::panel(ui, cx, &self.snap, cfg, self.tab, margin);
+        }
         CentralPanel::default()
-            .frame(Frame::new().fill(theme::BACKGROUND).inner_margin(margin))
+            .frame(Frame::new().fill(theme::BACKGROUND).inner_margin(outer))
             .show(ui, |ui| {
-                if ui.ctx().content_rect().width() < WIDE_LAYOUT {
-                    self.navigation(ui, cx, true);
+                if window.width() < WIDE_LAYOUT {
+                    page_body(ui, |ui| self.navigation(ui, cx, true));
                     ui.add_space(6.0);
+                }
+                let limit = self.tab.tuning() || self.tab == Tab::General;
+                let max_width = if limit {
+                    page::MAX_WIDTH
+                } else {
+                    f32::INFINITY
+                };
+                let pinned = window.height() >= PINNED_HEAD;
+                if pinned {
+                    page_body(ui, |ui| {
+                        ui.set_max_width(max_width.min(ui.available_width()));
+                        self.page_head(ui, cx, now_ms);
+                    });
                 }
                 ScrollArea::new([small, true])
                     .id_salt(format!("workspace_scroll_{:?}", self.tab))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let (title, description) = match self.tab {
-                            Tab::Setup => (cx.s.getting_started, ""),
-                            Tab::Overview => (cx.s.home_title, cx.s.home_desc),
-                            Tab::Steering => (cx.s.tab_steering, cx.s.steering_intro),
-                            Tab::Throttle => (cx.s.tab_throttle, cx.s.throttle_intro),
-                            Tab::Brake => (cx.s.tab_brake, cx.s.brake_intro),
-                            Tab::General => (cx.s.nav_settings, cx.s.general_intro),
-                            Tab::Monitor => (cx.s.nav_monitor, cx.s.monitor_intro),
-                        };
-                        if !small {
-                            theme::heading(ui, title);
-                        }
-                        if !description.is_empty() && !(small && self.tab == Tab::Overview) {
-                            theme::hint(ui, description);
-                        }
-                        if !has_live_panel && self.tab.tuning() {
-                            dashboard::inline(ui, cx, &self.snap, self.session.config(), self.tab);
-                        }
-                        ui.add_space(6.0);
-                        ui.push_id(format!("page_{:?}", self.tab), |ui| {
-                            self.tab_content(ui, cx, now_ms)
+                        page_body(ui, |ui| {
+                            ui.set_max_width(max_width.min(ui.available_width()));
+                            if self.tab.tuning() && !strip_on_top {
+                                let cfg = self.session.config();
+                                live_strip::line(ui, cx, &self.snap, cfg, self.tab);
+                            }
+                            if !pinned {
+                                self.page_head(ui, cx, now_ms);
+                            }
+                            ui.push_id(format!("page_{:?}", self.tab), |ui| {
+                                self.tab_content(ui, cx)
+                            });
                         });
                     });
             });
@@ -611,11 +663,25 @@ impl App {
         self.profiles.dialogs(ctx, cx, &mut env);
     }
 
+    fn keyboard_state(&self, ctx: &Context) -> u8 {
+        let shared_keys =
+            ctx.egui_wants_keyboard_input() && shares_keys_with_driving(self.session.config());
+        let text = ctx.text_edit_focused() || shared_keys;
+        keyboard_flags(text, self.keybind.listening())
+    }
+
+    /// True while an edit is still going on, so that it ends up as a single undo entry.
+    fn is_editing(&mut self, ctx: &Context, now_ms: f64) -> bool {
+        let (down, released) = ctx.input(|i| (i.pointer.any_down(), i.pointer.any_released()));
+        let held = ctx.text_edit_focused() || down;
+        let tuning = &self.session.config().tuning;
+        let stepping = self.steps.is_open(tuning, held || released, now_ms);
+        !window_hidden(ctx) && (held || stepping)
+    }
+
     fn push(&mut self, ctx: &Context, now_ms: f64) {
-        let text = ctx.egui_wants_keyboard_input();
-        self.shared
-            .set_gui_keyboard(keyboard_flags(text, self.keybind.listening()));
-        let interacting = !window_hidden(ctx) && (text || ctx.input(|i| i.pointer.any_down()));
+        self.shared.set_gui_keyboard(self.keyboard_state(ctx));
+        let interacting = self.is_editing(ctx, now_ms);
         self.session.sync_out(&*self.shared, interacting);
         self.write_disk(now_ms, interacting);
     }

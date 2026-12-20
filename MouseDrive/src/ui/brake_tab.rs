@@ -1,21 +1,24 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{CollapsingHeader, Color32, RichText, Ui};
-use egui_plot::{Line, LineStyle, Plot, PlotPoints, Points, Polygon, VLine};
+use std::ops::RangeInclusive;
+
+use eframe::egui::Ui;
 use mousedrive::config::{Tuning, ranges};
 use mousedrive::control::Snapshot;
-use mousedrive::curve::Curve;
 use mousedrive::logic::{BrakePhase, speed_brake_limit};
-use mousedrive::preview::{BrakeTimeline, PhaseSpan, brake_timeline_at_speed, full_press_ms};
+use mousedrive::preview::{BrakeTimeline, brake_timeline_at_speed, full_press_ms};
 
+use super::graph::Graph;
+use super::page::{caption, fold, note, rows};
+use super::param::{Fmt, Param};
+use super::rows::{RowState, check_row, param_row, param_row_i32};
 use super::theme;
-use super::widgets::{Cx, Fmt, Param, check_row, grid, param_row, param_row_i32, section};
-use crate::curve_editor::{CurveDisplay, curve_editor};
+use super::throttle_tab::curve_group;
+use super::widgets::Cx;
+use crate::curve_editor::CurveDisplay;
 use crate::lang::fill;
 
-const PLOT_HEIGHT: f32 = 150.0;
 const STEER_BUCKETS: f64 = 50.0;
-const SPAN_ALPHA: u8 = 36;
 
 pub fn phase_index(p: BrakePhase) -> usize {
     match p {
@@ -26,19 +29,6 @@ pub fn phase_index(p: BrakePhase) -> usize {
         BrakePhase::ShortHold => 4,
         BrakePhase::Release => 5,
     }
-}
-
-fn phase_tint(p: BrakePhase) -> Color32 {
-    let color = match p {
-        BrakePhase::Idle => theme::BORDER,
-        BrakePhase::Fill => theme::ACCENT,
-        BrakePhase::Full => theme::WARN,
-        BrakePhase::Decay => theme::PRIMARY,
-        BrakePhase::ShortHold => theme::MUTED,
-        BrakePhase::Release => theme::TEXT,
-    };
-    let [r, g, b, _] = color.to_array();
-    Color32::from_rgba_unmultiplied(r, g, b, SPAN_ALPHA)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -60,10 +50,50 @@ impl BrakeClock {
     }
 }
 
+/// The part of the timeline that shows the selected setting best. Filling and releasing take
+/// milliseconds of a press that lasts seconds, so they get the graph to themselves.
+#[derive(Clone, Debug, PartialEq)]
+struct View {
+    /// The moment that reads as 0 ms.
+    origin: f64,
+    range: RangeInclusive<f64>,
+    phase: Option<BrakePhase>,
+}
+
+impl View {
+    fn new(timeline: &BrakeTimeline, selected: Option<BrakePhase>) -> Self {
+        let span = |phase| timeline.spans.iter().find(|span| span.phase == phase);
+        let end = timeline.spans.last().map_or(1.0, |span| span.end_ms);
+        // A hold of 0 ms has no place of its own; it belongs to the release then.
+        let phase = selected.map(|phase| match phase {
+            BrakePhase::ShortHold if span(phase).is_none() => BrakePhase::Release,
+            phase => phase,
+        });
+        let (origin, range) = match phase {
+            Some(BrakePhase::Fill) => {
+                let filled = span(BrakePhase::Fill).map_or(0.0, |span| span.end_ms);
+                (0.0, -20.0..=(filled * 1.6).max(150.0))
+            }
+            Some(BrakePhase::ShortHold | BrakePhase::Release) => {
+                let tail = end - timeline.release_ms;
+                (timeline.release_ms, -40.0..=(tail * 1.2).max(260.0))
+            }
+            _ => (0.0, 0.0..=end.max(1.0)),
+        };
+        Self {
+            origin,
+            range,
+            phase,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct BrakeTab {
     clock: BrakeClock,
     cache: Option<(Tuning, u32, Option<u32>, BrakeTimeline)>,
+    /// What the selected row changes. The graph comes first, so it follows a frame later.
+    selected: Option<BrakePhase>,
 }
 
 impl BrakeTab {
@@ -92,263 +122,228 @@ impl BrakeTab {
         timeline
     }
 
-    pub fn show(&mut self, ui: &mut Ui, cx: &Cx, t: &mut Tuning, snap: &Snapshot, now_ms: f64) {
-        let (s, d) = (cx.s, Tuning::default());
-        theme::card(ui, |ui| {
-            response(ui, cx, t, &d);
-            if t.brake_speed_assist {
-                if let (Some(speed), Some(limit)) =
-                    (snap.speed_kmh, speed_brake_limit(t, snap.speed_kmh))
-                {
-                    let text = fill(
-                        s.brake_speed_live,
-                        &[
-                            ("speed", &cx.lang.num(speed, 0)),
-                            ("limit", &cx.lang.pct(limit * t.brake_max_output, 1)),
-                        ],
-                    );
-                    theme::hint(ui, &text);
-                } else {
-                    theme::hint(ui, s.brake_speed_missing);
-                }
-            }
-        });
-
-        theme::card(ui, |ui| {
-            CollapsingHeader::new(s.brake_preview)
-                .id_salt("brake_preview")
-                .default_open(true)
-                .show(ui, |ui| self.plot(ui, cx, t, snap, now_ms));
-        });
-
-        theme::card(ui, |ui| {
-            CollapsingHeader::new(s.advanced_controls)
-                .id_salt("brake_advanced")
-                .show(ui, |ui| {
-                    theme::hint(ui, s.advanced_hint);
-                    fill_and_full(ui, cx, t, &d);
-                    decay(ui, cx, t, &d);
-                    after_release(ui, cx, t, &d);
-                });
-        });
-        ui.add_space(8.0);
-        if ui.button(s.btn_tab_defaults).clicked() {
-            *t = brake_defaults(t);
-        }
-    }
-
-    fn plot(&mut self, ui: &mut Ui, cx: &Cx, t: &Tuning, snap: &Snapshot, now_ms: f64) {
+    /// Brake pressure over one long press, with the phase of the selected row marked.
+    pub fn graph(&mut self, ui: &mut Ui, cx: &Cx, t: &Tuning, snap: &Snapshot, now_ms: f64) {
         let steer = if t.brake_trail_enabled {
             snap.frame.steering.abs()
         } else {
             0.0
         };
-        let live = self.clock.elapsed(now_ms).map(|ms| [ms, snap.frame.brake]);
+        let live = self.clock.elapsed(now_ms);
+        let selected = self.selected;
         let timeline = self.timeline(t, steer, snap.speed_kmh);
-        ui.label(RichText::new(cx.s.timeline).strong())
-            .on_hover_text(cx.s.tip_timeline);
-        let lang = cx.lang;
-        Plot::new("brake_timeline")
-            .height(PLOT_HEIGHT)
-            .allow_zoom(false)
-            .allow_drag(false)
-            .allow_scroll(false)
-            .allow_boxed_zoom(false)
-            .allow_double_click_reset(false)
-            .include_y(0.0)
-            .include_y(1.0)
-            .x_axis_label(cx.s.axis_ms)
-            .y_axis_label(cx.s.axis_brake_pct)
-            .y_axis_formatter(move |m, _| lang.pct(m.value, 0))
-            .show(ui, |plot| {
-                for span in &timeline.spans {
-                    plot.polygon(span_polygon(span, cx));
-                }
-                let points = PlotPoints::new(timeline.points.clone());
-                let style = LineStyle::dashed_loose();
-                plot.line(
-                    Line::new("", points)
-                        .color(cx.pal.brake)
-                        .width(2.0_f32)
-                        .style(style),
-                );
-                plot.vline(VLine::new(cx.s.release_marker, timeline.release_ms));
-                if let Some(point) = live {
-                    let marker = Points::new(cx.s.now_marker, vec![point])
-                        .radius(4.0_f32)
-                        .color(cx.pal.accent);
-                    plot.points(marker);
-                }
-            });
-        ui.horizontal_wrapped(|ui| {
-            for span in &timeline.spans {
-                let label = cx.s.phase_names[phase_index(span.phase)];
-                ui.label(RichText::new(label).small().color(theme::MUTED))
-                    .on_hover_text(format!(
-                        "{} – {} {}",
-                        lang.num(span.start_ms, 0),
-                        lang.num(span.end_ms, 0),
-                        cx.s.axis_ms
-                    ));
-            }
+        let View {
+            origin,
+            range,
+            phase,
+        } = View::new(timeline, selected);
+        let (s, lang) = (cx.s, cx.lang);
+        let levels = [lang.pct(0.0, 0), lang.pct(1.0, 0)];
+        let graph = Graph::new(ui, s.tip_timeline, range, levels);
+        for span in &timeline.spans {
+            let name = s.phase_names[phase_index(span.phase)];
+            let (from, to) = (span.start_ms - origin, span.end_ms - origin);
+            graph.stretch(from, to, name, phase == Some(span.phase));
+        }
+        graph.scale(|ms| {
+            let unit = if ms == 0.0 { " ms" } else { "" };
+            format!("{}{unit}", lang.num(ms, 0))
         });
+        let points: Vec<[f64; 2]> = timeline
+            .points
+            .iter()
+            .map(|&[ms, v]| [ms - origin, v])
+            .collect();
+        graph.line(&points, cx.pal.brake);
+        if let Some(ms) = live {
+            graph.marker([ms - origin, snap.frame.brake]);
+        }
+        graph.response.on_hover_text(s.tip_timeline);
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, cx: &Cx, t: &mut Tuning, snap: &Snapshot) {
+        let (s, d) = (cx.s, Tuning::default());
+        let mut marks = Marks(None);
+        rows(ui, |ui| {
+            main_rows(ui, cx, t, &d, &mut marks);
+            assist_rows(ui, cx, t, &d, snap);
+            let changed = advanced_changes(t, &d);
+            fold(ui, cx, ("brake_advanced", s.advanced), changed, |ui| {
+                full_rows(ui, cx, t, &d, &mut marks);
+                decay_rows(ui, cx, t, &d, &mut marks);
+                release_rows(ui, cx, t, &d, &mut marks);
+                let fill = (s.curve_apply, &mut t.brake_apply_curve);
+                curve_group(ui, cx, fill.0, fill.1, CurveDisplay::Normal);
+                let decay = (s.curve_decay, &mut t.brake_posthold_curve);
+                curve_group(ui, cx, decay.0, decay.1, CurveDisplay::MirrorY);
+            });
+        });
+        if self.selected != marks.0 {
+            self.selected = marks.0;
+            ui.ctx().request_repaint();
+        }
     }
 }
 
-fn span_polygon<'a>(span: &PhaseSpan, cx: &Cx) -> Polygon<'a> {
-    let (a, b) = (span.start_ms, span.end_ms);
-    let corners = vec![[a, 0.0], [b, 0.0], [b, 1.0], [a, 1.0]];
-    let tint = phase_tint(span.phase);
-    Polygon::new(
-        cx.s.phase_names[phase_index(span.phase)],
-        PlotPoints::new(corners),
-    )
-    .fill_color(tint)
-    .stroke((0.0, tint))
-}
+/// Collects which phase the selected row belongs to.
+struct Marks(Option<BrakePhase>);
 
-fn response(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
-    let s = cx.s;
-    ui.label(RichText::new(s.brake_response).strong())
-        .on_hover_text(s.brake_help);
-    grid(ui, "brake_response", |ui| {
-        let ceiling = Param::new(
-            s.brake_ceiling,
-            s.tip_brake_ceiling,
-            d.brake_max_output,
-            0.1..=1.0,
-            Fmt::PCT0,
-        );
-        param_row(ui, cx, &ceiling, &mut t.brake_max_output);
-        let fill = Param::new(
-            s.fill_ms,
-            s.tip_fill_ms,
-            f64::from(d.brake_fast_apply_ms),
-            1.0..=200.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &fill, &mut t.brake_fast_apply_ms);
-        let release = Param::new(
-            s.release_ms,
-            s.tip_release_ms,
-            f64::from(d.brake_fast_release_ms),
-            10.0..=500.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &release, &mut t.brake_fast_release_ms);
-        check_row(
-            ui,
-            cx,
-            (s.brake_speed_assist, s.tip_brake_speed_assist),
-            &mut t.brake_speed_assist,
-            d.brake_speed_assist,
-        );
-        if t.brake_speed_assist {
-            let minimum = Param::new(
-                s.brake_speed_min,
-                s.tip_brake_speed_assist,
-                d.brake_speed_min_ratio,
-                ranges::BRAKE_SPEED_MIN_RATIO,
-                Fmt::PCT0,
-            );
-            param_row(ui, cx, &minimum, &mut t.brake_speed_min_ratio);
-            let full = Param::new(
-                s.brake_speed_full,
-                s.tip_brake_speed_assist,
-                f64::from(d.brake_speed_full_kmh),
-                ranges::span(&ranges::BRAKE_SPEED_FULL_KMH),
-                Fmt::Num(0),
-            );
-            param_row_i32(ui, cx, &full, &mut t.brake_speed_full_kmh);
+impl Marks {
+    fn add(&mut self, phase: BrakePhase, row: RowState) {
+        if row.selected {
+            self.0 = Some(phase);
         }
-    });
+    }
 }
 
-fn advanced_curve(
-    ui: &mut Ui,
-    cx: &Cx,
-    id: &str,
-    (title, curve): (&str, &mut Curve),
-    display: CurveDisplay,
-) {
-    CollapsingHeader::new(cx.s.advanced)
-        .id_salt(id)
-        .show(ui, |ui| {
-            curve_editor(ui, title, curve, display, cx.s, cx.lang);
-        });
+fn advanced_changes(t: &Tuning, d: &Tuning) -> usize {
+    let trail = t.brake_trail_enabled;
+    [
+        t.brake_hold_ms != d.brake_hold_ms,
+        t.brake_release_total_ms != d.brake_release_total_ms,
+        t.brake_release_accel_exp != d.brake_release_accel_exp,
+        t.brake_min_ratio_base != d.brake_min_ratio_base,
+        t.brake_trail_enabled != d.brake_trail_enabled,
+        trail && t.brake_min_ratio_max != d.brake_min_ratio_max,
+        trail && t.brake_curve_exp != d.brake_curve_exp,
+        t.brake_after_release_hold_ratio != d.brake_after_release_hold_ratio,
+        t.brake_after_release_hold_ms != d.brake_after_release_hold_ms,
+        t.brake_tap_ms != d.brake_tap_ms,
+        t.brake_apply_curve != d.brake_apply_curve,
+        t.brake_posthold_curve != d.brake_posthold_curve,
+    ]
+    .into_iter()
+    .filter(|changed| *changed)
+    .count()
 }
 
-fn fill_and_full(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
+fn main_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, marks: &mut Marks) {
     let s = cx.s;
-    section(ui, s.phase_heads[0]);
-    advanced_curve(
-        ui,
-        cx,
-        "brake_fill_adv",
-        (s.curve_apply, &mut t.brake_apply_curve),
-        CurveDisplay::Normal,
+    let ceiling = Param::new(
+        s.brake_ceiling,
+        s.tip_brake_ceiling,
+        d.brake_max_output,
+        0.1..=1.0,
+        Fmt::PCT0,
     );
-    section(ui, s.phase_heads[1]);
-    grid(ui, "brake_full", |ui| {
-        let p = Param::new(
-            s.hold_ms,
-            s.tip_hold_ms,
-            f64::from(d.brake_hold_ms),
-            100.0..=3000.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &p, &mut t.brake_hold_ms);
-    });
+    param_row(ui, cx, &ceiling, &mut t.brake_max_output);
+    let fill = Param::new(
+        s.fill_ms,
+        s.tip_fill_ms,
+        f64::from(d.brake_fast_apply_ms),
+        1.0..=200.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(5.0, 1.0)
+    .log();
+    let row = param_row_i32(ui, cx, &fill, &mut t.brake_fast_apply_ms);
+    marks.add(BrakePhase::Fill, row);
+    let release = Param::new(
+        s.release_ms,
+        s.tip_release_ms,
+        f64::from(d.brake_fast_release_ms),
+        10.0..=500.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(5.0, 1.0)
+    .log();
+    let row = param_row_i32(ui, cx, &release, &mut t.brake_fast_release_ms);
+    marks.add(BrakePhase::Release, row);
 }
 
-fn decay(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
-    let s = cx.s;
-    section(ui, s.phase_heads[2]);
-    grid(ui, "brake_decay", |ui| {
-        let ms = Param::new(
-            s.decay_ms,
-            s.tip_decay_ms,
-            f64::from(d.brake_release_total_ms),
-            200.0..=5000.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &ms, &mut t.brake_release_total_ms);
-        let exp = Param::new(
-            s.decay_exp,
-            s.tip_decay_exp,
-            d.brake_release_accel_exp,
-            0.5..=4.0,
-            Fmt::Num(2),
-        );
-        param_row(ui, cx, &exp, &mut t.brake_release_accel_exp);
-        let base = Param::new(
-            s.floor_base,
-            s.tip_floor_base,
-            d.brake_min_ratio_base,
-            0.0..=1.0,
-            Fmt::PCT0,
-        );
-        param_row(ui, cx, &base, &mut t.brake_min_ratio_base);
-        trail_rows(ui, cx, t, d);
-    });
-    advanced_curve(
-        ui,
-        cx,
-        "brake_decay_adv",
-        (s.curve_decay, &mut t.brake_posthold_curve),
-        CurveDisplay::MirrorY,
-    );
-}
-
-fn trail_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
+fn assist_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, snap: &Snapshot) {
     let s = cx.s;
     check_row(
+        ui,
+        cx,
+        (s.brake_speed_assist, s.tip_brake_speed_assist),
+        &mut t.brake_speed_assist,
+        d.brake_speed_assist,
+    );
+    if !t.brake_speed_assist {
+        return;
+    }
+    let minimum = Param::new(
+        s.brake_speed_min,
+        s.tip_brake_speed_assist,
+        d.brake_speed_min_ratio,
+        ranges::BRAKE_SPEED_MIN_RATIO,
+        Fmt::PCT0,
+    );
+    param_row(ui, cx, &minimum, &mut t.brake_speed_min_ratio);
+    let full = Param::new(
+        s.brake_speed_full,
+        s.tip_brake_speed_assist,
+        f64::from(d.brake_speed_full_kmh),
+        ranges::span(&ranges::BRAKE_SPEED_FULL_KMH),
+        Fmt::Unit(0, s.unit_kmh),
+    )
+    .steps(5.0, 1.0);
+    param_row_i32(ui, cx, &full, &mut t.brake_speed_full_kmh);
+    let live = snap.speed_kmh.zip(speed_brake_limit(t, snap.speed_kmh));
+    let text = live.map_or_else(
+        || s.brake_speed_missing.to_string(),
+        |(speed, limit)| {
+            let limit = cx.lang.pct(limit * t.brake_max_output, 1);
+            let speed = cx.lang.num(speed, 0);
+            fill(s.brake_speed_live, &[("speed", &speed), ("limit", &limit)])
+        },
+    );
+    note(ui, &text, theme::MUTED);
+}
+
+fn full_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, marks: &mut Marks) {
+    let s = cx.s;
+    caption(ui, s.phase_names[phase_index(BrakePhase::Full)]);
+    let hold = Param::new(
+        s.hold_ms,
+        s.tip_hold_ms,
+        f64::from(d.brake_hold_ms),
+        100.0..=3000.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(50.0, 10.0);
+    let row = param_row_i32(ui, cx, &hold, &mut t.brake_hold_ms);
+    marks.add(BrakePhase::Full, row);
+}
+
+fn decay_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, marks: &mut Marks) {
+    let s = cx.s;
+    caption(ui, s.phase_names[phase_index(BrakePhase::Decay)]);
+    let ms = Param::new(
+        s.decay_ms,
+        s.tip_decay_ms,
+        f64::from(d.brake_release_total_ms),
+        200.0..=5000.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(50.0, 10.0);
+    let mut mark = |row| marks.add(BrakePhase::Decay, row);
+    mark(param_row_i32(ui, cx, &ms, &mut t.brake_release_total_ms));
+    let exp = Param::new(
+        s.decay_exp,
+        s.tip_decay_exp,
+        d.brake_release_accel_exp,
+        0.5..=4.0,
+        Fmt::Num(2),
+    )
+    .steps(0.05, 0.01);
+    mark(param_row(ui, cx, &exp, &mut t.brake_release_accel_exp));
+    let base = Param::new(
+        s.floor_base,
+        s.tip_floor_base,
+        d.brake_min_ratio_base,
+        0.0..=1.0,
+        Fmt::PCT0,
+    );
+    mark(param_row(ui, cx, &base, &mut t.brake_min_ratio_base));
+    mark(check_row(
         ui,
         cx,
         (s.trail, s.tip_trail),
         &mut t.brake_trail_enabled,
         d.brake_trail_enabled,
-    );
+    ));
     if !t.brake_trail_enabled {
         return;
     }
@@ -359,46 +354,52 @@ fn trail_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         0.0..=1.0,
         Fmt::PCT0,
     );
-    param_row(ui, cx, &max, &mut t.brake_min_ratio_max);
+    mark(param_row(ui, cx, &max, &mut t.brake_min_ratio_max));
     let exp = Param::new(
         s.floor_exp,
         s.tip_floor_exp,
         d.brake_curve_exp,
         0.5..=4.0,
         Fmt::Num(2),
-    );
-    param_row(ui, cx, &exp, &mut t.brake_curve_exp);
+    )
+    .steps(0.05, 0.01);
+    mark(param_row(ui, cx, &exp, &mut t.brake_curve_exp));
 }
 
-fn after_release(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
+fn release_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, marks: &mut Marks) {
     let s = cx.s;
-    section(ui, s.phase_heads[3]);
-    grid(ui, "brake_short_hold", |ui| {
-        let ratio = Param::new(
-            s.post_hold_ratio,
-            s.tip_post_hold_ratio,
-            d.brake_after_release_hold_ratio,
-            0.0..=0.5,
-            Fmt::PCT0,
-        );
-        param_row(ui, cx, &ratio, &mut t.brake_after_release_hold_ratio);
-        let ms = Param::new(
-            s.post_hold_ms,
-            s.tip_post_hold_ms,
-            f64::from(d.brake_after_release_hold_ms),
-            0.0..=3000.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &ms, &mut t.brake_after_release_hold_ms);
-        let tap = Param::new(
-            s.tap_ms,
-            s.tip_tap_ms,
-            f64::from(d.brake_tap_ms),
-            10.0..=500.0,
-            Fmt::Num(0),
-        );
-        param_row_i32(ui, cx, &tap, &mut t.brake_tap_ms);
-    });
+    caption(ui, s.phase_names[phase_index(BrakePhase::Release)]);
+    let mut mark = |row| marks.add(BrakePhase::ShortHold, row);
+    let ratio = Param::new(
+        s.post_hold_ratio,
+        s.tip_post_hold_ratio,
+        d.brake_after_release_hold_ratio,
+        0.0..=0.5,
+        Fmt::PCT0,
+    );
+    let value = &mut t.brake_after_release_hold_ratio;
+    mark(param_row(ui, cx, &ratio, value));
+    let ms = Param::new(
+        s.post_hold_ms,
+        s.tip_post_hold_ms,
+        f64::from(d.brake_after_release_hold_ms),
+        0.0..=3000.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(50.0, 10.0)
+    .zero(s.switch_off);
+    let value = &mut t.brake_after_release_hold_ms;
+    mark(param_row_i32(ui, cx, &ms, value));
+    let tap = Param::new(
+        s.tap_ms,
+        s.tip_tap_ms,
+        f64::from(d.brake_tap_ms),
+        10.0..=500.0,
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(5.0, 1.0)
+    .log();
+    mark(param_row_i32(ui, cx, &tap, &mut t.brake_tap_ms));
 }
 
 pub fn brake_defaults(t: &Tuning) -> Tuning {
@@ -423,5 +424,41 @@ pub fn brake_defaults(t: &Tuning) -> Tuning {
         brake_apply_curve: d.brake_apply_curve,
         brake_posthold_curve: d.brake_posthold_curve,
         ..t.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn timeline(t: &Tuning) -> BrakeTimeline {
+        brake_timeline_at_speed(t, full_press_ms(t), 0.0, None)
+    }
+
+    #[test]
+    fn a_short_phase_fills_the_graph_while_its_row_is_selected() {
+        let t = Tuning::default();
+        let timeline = timeline(&t);
+        let share = |view: &View, ms: f64| ms / (view.range.end() - view.range.start());
+        let whole = View::new(&timeline, None);
+        let fill = f64::from(t.brake_fast_apply_ms);
+        assert!(share(&whole, fill) < 0.01);
+        let zoomed = View::new(&timeline, Some(BrakePhase::Fill));
+        assert!(share(&zoomed, fill) > 0.05);
+        let release = View::new(&timeline, Some(BrakePhase::Release));
+        assert_eq!(release.origin, timeline.release_ms);
+        assert!(share(&release, f64::from(t.brake_fast_release_ms)) > 0.15);
+        let decay = View::new(&timeline, Some(BrakePhase::Decay));
+        assert_eq!(decay.range, whole.range);
+    }
+
+    #[test]
+    fn a_missing_short_hold_points_at_the_release() {
+        let t = Tuning {
+            brake_after_release_hold_ms: 0,
+            ..Tuning::default()
+        };
+        let view = View::new(&timeline(&t), Some(BrakePhase::ShortHold));
+        assert_eq!(view.phase, Some(BrakePhase::Release));
     }
 }

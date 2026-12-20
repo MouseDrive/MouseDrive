@@ -125,6 +125,8 @@ impl Tab {
     }
 }
 
+const ITEM_HEIGHT: f32 = 42.;
+
 const TABS: [Tab; 7] = [
     Tab::Overview,
     Tab::Steering,
@@ -159,24 +161,13 @@ impl App {
         for tab in TABS {
             if tab == Tab::Setup {
                 // Keep setup and settings together at the bottom when there is room.
-                ui.add_space((ui.available_height() - 138.).max(0.));
-            }
-            if matches!(tab, Tab::Steering | Tab::Setup) {
-                ui.add_space(10.);
-                ui.separator();
-                ui.add_space(10.);
-            }
-            if tab == Tab::Steering {
-                ui.label(
-                    eframe::egui::RichText::new(cx.s.nav_hint)
-                        .small()
-                        .color(theme::MUTED),
-                );
+                let two = 2. * ITEM_HEIGHT + 2. * ui.spacing().item_spacing.y;
+                ui.add_space((ui.available_height() - two).max(12.));
             }
             let active = self.tab == tab;
             let label = tab.label(cx);
             let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 42.), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), ITEM_HEIGHT), Sense::click());
             response.widget_info(|| WidgetInfo::selected(Role::Button, true, active, label));
             let p = ui.painter();
             if active || response.hovered() || response.has_focus() {
@@ -188,16 +179,6 @@ impl App {
                     } else {
                         theme::ELEVATED
                     },
-                );
-            }
-            if active {
-                p.rect_filled(
-                    eframe::egui::Rect::from_center_size(
-                        pos2(rect.left() + 1.5, rect.center().y),
-                        vec2(3., 21.),
-                    ),
-                    1.5,
-                    theme::ACCENT,
                 );
             }
             if response.has_focus() {

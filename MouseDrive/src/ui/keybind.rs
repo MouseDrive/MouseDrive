@@ -1,13 +1,17 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{Button, RichText, Ui};
+use eframe::egui::{Button, RichText, Ui, vec2};
 use mousedrive::config::Config;
 use mousedrive::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 
+use super::page::{note, quiet_button};
+use super::rows::custom_row;
+use super::theme;
 use super::widgets::{Cx, key_text};
 use crate::lang::{Strings, fill};
 
 const LISTEN_TIMEOUT_S: f64 = 10.0;
+const KEY_WIDTH: f32 = 144.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyField {
@@ -209,14 +213,6 @@ impl KeyBinder {
     }
 }
 
-fn show_conflict(ui: &mut Ui, conflict: Option<(String, String)>) {
-    if let Some((text, tip)) = conflict {
-        let warn = ui.visuals().warn_fg_color;
-        ui.label(RichText::new(text).small().color(warn))
-            .on_hover_text(tip);
-    }
-}
-
 fn presets(field: KeyField, s: &Strings, clearable: bool) -> Vec<(i32, &'static str)> {
     let mouse: &[(i32, &'static str)] = match field {
         KeyField::Throttle | KeyField::Brake => {
@@ -239,26 +235,30 @@ pub fn key_row(
 ) {
     let conflict = conflict_text(cfg, field, cx.s);
     let value = field.slot(cfg);
-    let l = ui.label(field.label(cx.s)).on_hover_text(cx.s.tip_key);
     let listening = binder.active() == Some(field);
     let text = if listening {
         RichText::new(cx.s.key_press).italics()
     } else {
         RichText::new(key_text(cx.s, *value))
     };
-    let button = ui
-        .add(Button::new(text).selected(listening))
-        .labelled_by(l.id);
-    if button.on_hover_text(cx.s.tip_key).clicked() {
-        binder.click(field, ui.input(|i| i.time));
-    }
-    ui.horizontal_wrapped(|ui| {
+    custom_row(ui, (field.label(cx.s), cx.s.tip_key), |ui, label| {
+        let button = Button::new(text)
+            .selected(listening)
+            .min_size(vec2(KEY_WIDTH, 0.0));
+        let button = ui.add(button).labelled_by(label.id);
+        if button.on_hover_text(cx.s.tip_key).clicked() {
+            binder.click(field, ui.input(|i| i.time));
+        }
+        if listening {
+            return;
+        }
         for (vk, label) in presets(field, cx.s, clearable) {
-            if *value != vk && ui.small_button(label).clicked() {
+            if *value != vk && quiet_button(ui, label).clicked() {
                 *value = vk;
             }
         }
-        show_conflict(ui, conflict);
     });
-    ui.end_row();
+    if let Some((text, tip)) = conflict {
+        note(ui, &text, theme::WARN).on_hover_text(tip);
+    }
 }

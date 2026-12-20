@@ -1,80 +1,98 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{CollapsingHeader, RichText, Ui};
-use egui_plot::{Line, Plot, PlotPoints, Points};
+use eframe::egui::{Align2, Ui};
 use mousedrive::config::Tuning;
+use mousedrive::curve::Curve;
 use mousedrive::logic::throttle_cut_factor;
 use mousedrive::preview::{cut_curve, cut_summary};
 
+use super::graph::Graph;
+use super::page::{block, caption, fold, note, rows};
+use super::param::{Fmt, Param};
+use super::rows::{check_row, param_row, param_row_i32};
 use super::theme;
-use super::widgets::{Cx, Fmt, Param, check_row, grid, param_row, param_row_i32};
+use super::widgets::Cx;
 use crate::curve_editor::{CurveDisplay, curve_editor};
 use crate::lang::fill;
 
 const CUT_FMT: Fmt = Fmt::Pct {
     scale: mousedrive::logic::THROTTLE_CUT_REFERENCE,
     decimals: 1,
+    per: "",
 };
-const PLOT_HEIGHT: f32 = 120.0;
+/// Half and a tenth of a percent of steering, in the units of the setting.
+const CUT_STEP: f64 = 0.005 / mousedrive::logic::THROTTLE_CUT_REFERENCE;
+const CUT_FINE: f64 = 0.001 / mousedrive::logic::THROTTLE_CUT_REFERENCE;
 const PLOT_STEPS: usize = 80;
 
 pub fn show(ui: &mut Ui, cx: &Cx, t: &mut Tuning, steer_abs: f64) {
     let (s, d) = (cx.s, Tuning::default());
-    theme::card(ui, |ui| {
-        theme::hint(ui, s.throttle_help);
-        grid(ui, "thr_ramp", |ui| ramp_rows(ui, cx, t, &d));
-    });
-
-    theme::card(ui, |ui| {
-        grid(ui, "thr_cut_toggle", |ui| {
-            let label = (s.cut_enabled, s.tip_cut_enabled);
-            check_row(
-                ui,
-                cx,
-                label,
-                &mut t.throttle_cut_enabled,
-                d.throttle_cut_enabled,
-            );
-        });
-        ui.label(RichText::new(summary(cx, t)).color(theme::MUTED));
+    rows(ui, |ui| {
+        ramp_rows(ui, cx, t, &d);
+        check_row(
+            ui,
+            cx,
+            (s.cut_enabled, s.tip_cut_enabled),
+            &mut t.throttle_cut_enabled,
+            d.throttle_cut_enabled,
+        );
+        note(ui, &summary(cx, t), theme::MUTED);
         if t.throttle_cut_enabled {
-            cut_plot(ui, cx, t, steer_abs);
+            cut_graph(ui, cx, t, steer_abs);
         }
+        fold(
+            ui,
+            cx,
+            ("thr_advanced", s.advanced),
+            advanced_changes(t, &d),
+            |ui| {
+                if t.throttle_cut_enabled {
+                    caption(ui, s.cut_enabled);
+                    cut_rows(ui, cx, t, &d);
+                }
+                curves(ui, cx, t);
+            },
+        );
     });
+}
 
-    theme::card(ui, |ui| {
-        let enabled = t.throttle_cut_enabled;
-        CollapsingHeader::new(s.advanced_controls)
-            .id_salt("thr_advanced")
-            .show(ui, |ui| {
-                theme::hint(ui, s.advanced_hint);
-                ui.add_enabled_ui(enabled, |ui| {
-                    grid(ui, "thr_cut", |ui| cut_rows(ui, cx, t, &d))
-                });
-                ui.label(RichText::new(s.curves_title).strong());
-                curve_editor(
-                    ui,
-                    s.curve_rise,
-                    &mut t.throttle_rise_curve,
-                    CurveDisplay::Normal,
-                    s,
-                    cx.lang,
-                );
-                ui.add_space(8.0);
-                curve_editor(
-                    ui,
-                    s.curve_fall,
-                    &mut t.throttle_fall_curve,
-                    CurveDisplay::MirrorX,
-                    s,
-                    cx.lang,
-                );
-            });
-    });
-    ui.add_space(8.0);
-    if ui.button(s.btn_tab_defaults).clicked() {
-        *t = throttle_defaults(t);
+fn advanced_changes(t: &Tuning, d: &Tuning) -> usize {
+    let cut = t.throttle_cut_enabled;
+    [
+        cut && t.throttle_cut_start != d.throttle_cut_start,
+        cut && t.throttle_cut_max != d.throttle_cut_max,
+        cut && t.throttle_min_cut_at_full != d.throttle_min_cut_at_full,
+        cut && t.throttle_curve_exp != d.throttle_curve_exp,
+        t.throttle_rise_curve != d.throttle_rise_curve,
+        t.throttle_fall_curve != d.throttle_fall_curve,
+    ]
+    .into_iter()
+    .filter(|changed| *changed)
+    .count()
+}
+
+fn curves(ui: &mut Ui, cx: &Cx, t: &mut Tuning) {
+    let s = cx.s;
+    for (title, curve, display) in [
+        (
+            s.curve_rise,
+            &mut t.throttle_rise_curve,
+            CurveDisplay::Normal,
+        ),
+        (
+            s.curve_fall,
+            &mut t.throttle_fall_curve,
+            CurveDisplay::MirrorX,
+        ),
+    ] {
+        curve_group(ui, cx, title, curve, display);
     }
+}
+
+pub fn curve_group(ui: &mut Ui, cx: &Cx, title: &str, curve: &mut Curve, display: CurveDisplay) {
+    block(ui, title, |ui| {
+        curve_editor(ui, title, curve, display, cx.s, cx.lang);
+    });
 }
 
 pub fn summary(cx: &Cx, t: &Tuning) -> String {
@@ -96,38 +114,16 @@ fn plot_x_max(t: &Tuning) -> f64 {
     cut_summary(t).map_or(0.35, |c| (c.floor_at * 1.5).clamp(0.1, 1.0))
 }
 
-fn cut_plot(ui: &mut Ui, cx: &Cx, t: &Tuning, steer_abs: f64) {
+fn cut_graph(ui: &mut Ui, cx: &Cx, t: &Tuning, steer_abs: f64) {
     let x_max = plot_x_max(t);
-    let points = cut_curve(t, x_max, PLOT_STEPS);
-    let now = [steer_abs.min(x_max), throttle_cut_factor(t, steer_abs)];
-    let lang = cx.lang;
-    Plot::new("throttle_cut_plot")
-        .height(PLOT_HEIGHT)
-        .allow_zoom(false)
-        .allow_drag(false)
-        .allow_scroll(false)
-        .allow_boxed_zoom(false)
-        .allow_double_click_reset(false)
-        .include_x(0.0)
-        .include_x(x_max)
-        .include_y(0.0)
-        .include_y(1.0)
-        .x_axis_label(cx.s.axis_steering_pct)
-        .y_axis_label(cx.s.axis_max_throttle)
-        .x_axis_formatter(move |m, _| lang.pct(m.value, 0))
-        .y_axis_formatter(move |m, _| lang.pct(m.value, 0))
-        .show(ui, |plot| {
-            plot.line(
-                Line::new("", PlotPoints::new(points))
-                    .color(cx.pal.throttle)
-                    .width(2.0_f32),
-            );
-            plot.points(
-                Points::new(cx.s.now_marker, vec![now])
-                    .radius(4.0_f32)
-                    .color(cx.pal.accent),
-            );
-        });
+    let steer = steer_abs.min(x_max);
+    let pct = |v: f64| cx.lang.pct(v, 0);
+    let graph = Graph::new(ui, &summary(cx, t), 0.0..=x_max, [pct(0.0), pct(1.0)]);
+    graph.scale(pct);
+    graph.axis_name(Align2::RIGHT_BOTTOM, cx.s.axis_steering_pct);
+    graph.axis_name(Align2::LEFT_TOP, cx.s.axis_max_throttle);
+    graph.line(&cut_curve(t, x_max, PLOT_STEPS), cx.pal.throttle);
+    graph.marker([steer, throttle_cut_factor(t, steer_abs)]);
 }
 
 fn ramp_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
@@ -137,16 +133,20 @@ fn ramp_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.tip_ramp,
         f64::from(d.throttle_ramp_ms),
         10.0..=1000.0,
-        Fmt::Num(0),
-    );
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(5.0, 1.0)
+    .log();
     param_row_i32(ui, cx, &ramp, &mut t.throttle_ramp_ms);
     let drop = Param::new(
         s.drop,
         s.tip_drop,
         f64::from(d.throttle_drop_ms),
         5.0..=200.0,
-        Fmt::Num(0),
-    );
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(5.0, 1.0)
+    .log();
     param_row_i32(ui, cx, &drop, &mut t.throttle_drop_ms);
 }
 
@@ -158,7 +158,8 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         d.throttle_cut_start,
         0.0..=0.5,
         CUT_FMT,
-    );
+    )
+    .steps(CUT_STEP, CUT_FINE);
     param_row(ui, cx, &start, &mut t.throttle_cut_start);
     let end = Param::new(
         s.cut_end,
@@ -166,7 +167,8 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         d.throttle_cut_max,
         0.3..=1.0,
         CUT_FMT,
-    );
+    )
+    .steps(CUT_STEP, CUT_FINE);
     param_row(ui, cx, &end, &mut t.throttle_cut_max);
     let floor = Param::new(
         s.cut_floor,
@@ -182,7 +184,8 @@ fn cut_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         d.throttle_curve_exp,
         0.5..=4.0,
         Fmt::Num(2),
-    );
+    )
+    .steps(0.05, 0.01);
     param_row(ui, cx, &exp, &mut t.throttle_curve_exp);
 }
 

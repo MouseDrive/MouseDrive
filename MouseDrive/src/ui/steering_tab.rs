@@ -1,63 +1,73 @@
 #![deny(unsafe_code)]
 
-use eframe::egui::{CollapsingHeader, DragValue, RichText, Ui};
+use eframe::egui::{Atom, DragValue, RichText, Ui};
 use mousedrive::config::{Config, Tuning, ranges};
 use mousedrive::ergonomics::{cm_for_full_lock, counts_for_full_lock, sens_for_cm};
 use mousedrive::logic::SteeringMode;
 
+use super::page::{caption, fold, quiet_button, rows};
+use super::param::{Fmt, Param};
+use super::rows::{choice_row, param_row, param_row_i32, value_row};
 use super::theme;
-use super::widgets::{Cx, Fmt, Param, combo_row, grid, param_row, param_row_i32};
+use super::widgets::Cx;
 use crate::lang::{fill, parse_num};
 
 const SENS_RANGE: std::ops::RangeInclusive<f64> = 0.5..=10.0;
 const CM_RANGE: std::ops::RangeInclusive<f64> = 1.0..=100.0;
+const RATE_FMT: Fmt = Fmt::Pct {
+    scale: 0.01,
+    decimals: 0,
+    per: "/s",
+};
 
-pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
-    let d = Tuning::default();
-    let s = cx.s;
-    theme::card(ui, |ui| {
-        theme::hint(ui, s.steering_help);
-        grid(ui, "steer_sens", |ui| {
-            let p = Param::new(s.sens, s.tip_sens, d.mouse_sens, SENS_RANGE, Fmt::Num(2));
-            param_row(ui, cx, &p, &mut cfg.tuning.mouse_sens);
-        });
-        ergonomics(ui, cx, cfg);
-    });
-    theme::card(ui, |ui| {
+/// Returns true when the mouse DPI is wanted, which is entered on the settings page.
+pub fn show(ui: &mut Ui, cx: &Cx, cfg: &mut Config) -> bool {
+    let (s, d) = (cx.s, Tuning::default());
+    let mut enter_dpi = false;
+    rows(ui, |ui| {
+        let speed = Param::new(s.sens, s.tip_sens, d.mouse_sens, SENS_RANGE, Fmt::Num(2))
+            .steps(0.05, 0.01)
+            .log();
+        param_row(ui, cx, &speed, &mut cfg.tuning.mouse_sens);
+        enter_dpi = travel_row(ui, cx, cfg);
         let t = &mut cfg.tuning;
-        grid(ui, "steer_mode", |ui| {
-            combo_row(
-                ui,
-                cx,
-                (s.mode, ""),
-                &mut t.steering_mode,
-                &s.mode_names,
-                d.steering_mode,
-            );
-        });
         let mode = SteeringMode::from_i32(t.steering_mode);
-        ui.label(RichText::new(s.mode_desc[mode.to_i32() as usize]).color(theme::MUTED));
-        grid(ui, "steer_mode_rows", |ui| mode_rows(ui, cx, t, &d, mode));
+        let modes: Vec<(&str, &str)> = s.mode_names.into_iter().zip(s.mode_desc).collect();
+        choice_row(
+            ui,
+            cx,
+            (s.mode, s.mode_desc[mode.to_i32() as usize]),
+            &mut t.steering_mode,
+            &modes,
+            d.steering_mode,
+        );
+        mode_rows(ui, cx, t, &d, mode);
+        let changed = advanced_changes(cfg);
+        fold(ui, cx, ("steer_advanced", s.advanced), changed, |ui| {
+            shape_rows(ui, cx, &mut cfg.tuning, &d);
+            caption(ui, s.shared_note);
+            shared_rows(ui, cx, cfg);
+        });
     });
-
-    theme::card(ui, |ui| {
-        CollapsingHeader::new(s.advanced_controls)
-            .id_salt("steer_advanced")
-            .show(ui, |ui| {
-                theme::hint(ui, s.advanced_hint);
-                grid(ui, "steer_shape", |ui| {
-                    shape_rows(ui, cx, &mut cfg.tuning, &d)
-                });
-                advanced(ui, cx, cfg);
-            });
-    });
-    ui.add_space(8.0);
-    if ui.button(s.btn_tab_defaults).clicked() {
-        cfg.tuning = steering_defaults(&cfg.tuning);
-    }
+    enter_dpi
 }
 
-fn ergonomics(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
+fn advanced_changes(cfg: &Config) -> usize {
+    let (t, d) = (&cfg.tuning, Config::default());
+    [
+        t.steering_deadzone != d.tuning.steering_deadzone,
+        t.steering_saturation != d.tuning.steering_saturation,
+        t.steering_recenter_ms != d.tuning.steering_recenter_ms,
+        cfg.steering_max_rate_pct_s != d.steering_max_rate_pct_s,
+        cfg.mouse_dpi_scale != d.mouse_dpi_scale,
+    ]
+    .into_iter()
+    .filter(|changed| *changed)
+    .count()
+}
+
+/// The steering speed once more, as a distance on the desk.
+fn travel_row(ui: &mut Ui, cx: &Cx, cfg: &mut Config) -> bool {
     let (s, lang) = (cx.s, cx.lang);
     let (scale, sat, dpi) = (
         cfg.mouse_dpi_scale,
@@ -65,35 +75,37 @@ fn ergonomics(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
         cfg.mouse_dpi,
     );
     let Some(cm) = cm_for_full_lock(cfg.tuning.mouse_sens, scale, sat, dpi) else {
-        if let Some(counts) = counts_for_full_lock(cfg.tuning.mouse_sens, scale, sat) {
-            let text = fill(s.counts_per_lock, &[("counts", &lang.num(counts, 0))]);
-            ui.label(RichText::new(text).color(theme::MUTED));
-        }
-        return;
+        let counts = counts_for_full_lock(cfg.tuning.mouse_sens, scale, sat);
+        return value_row(ui, (s.cm_input, s.tip_enter_dpi), |ui, _| {
+            let button = quiet_button(ui, s.btn_enter_dpi).on_hover_text(s.tip_enter_dpi);
+            if let Some(counts) = counts {
+                let text = fill(s.counts_per_lock, &[("counts", &lang.num(counts, 0))]);
+                ui.label(RichText::new(text).color(theme::MUTED));
+            }
+            button.clicked()
+        });
     };
-    let text = fill(
-        s.cm_per_lock,
-        &[("cm", &lang.num(cm, 1)), ("dpi", &dpi.to_string())],
-    );
-    ui.label(RichText::new(text).color(theme::MUTED));
-    ui.horizontal(|ui| {
-        let label = ui.label(s.cm_input).on_hover_text(s.tip_cm_input);
-        let mut value = cm;
-        let edited = ui
-            .add(
-                DragValue::new(&mut value)
-                    .range(CM_RANGE)
-                    .speed(0.1)
-                    .custom_formatter(move |v, _| lang.num(v, 1))
-                    .custom_parser(parse_num),
-            )
+    let mut value = cm;
+    let edited = value_row(ui, (s.cm_input, s.tip_cm_input), |ui, label| {
+        let field = DragValue::new(&mut value)
+            .range(CM_RANGE)
+            .clamp_existing_to_range(false)
+            .speed(0.1)
+            .update_while_editing(false)
+            .prefix(Atom::grow())
+            .suffix(" cm")
+            .min_size(ui.spacing().interact_size)
+            .custom_formatter(move |v, _| lang.num(v, 1))
+            .custom_parser(parse_num);
+        ui.add(field)
             .labelled_by(label.id)
             .on_hover_text(s.tip_cm_input)
-            .changed();
-        if let Some(sens) = sens_for_cm(value, scale, sat, dpi).filter(|_| edited) {
-            cfg.tuning.mouse_sens = sens.clamp(*SENS_RANGE.start(), *SENS_RANGE.end());
-        }
+            .changed()
     });
+    if let Some(sens) = sens_for_cm(value, scale, sat, dpi).filter(|_| edited) {
+        cfg.tuning.mouse_sens = sens.clamp(*SENS_RANGE.start(), *SENS_RANGE.end());
+    }
+    false
 }
 
 fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMode) {
@@ -101,7 +113,8 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
     match mode {
         SteeringMode::Linear => {}
         SteeringMode::Expo => {
-            let p = Param::new(s.expo, s.tip_expo, d.steering_expo, 0.5..=3.0, Fmt::Num(2));
+            let p = Param::new(s.expo, s.tip_expo, d.steering_expo, 0.5..=3.0, Fmt::Num(2))
+                .steps(0.05, 0.01);
             param_row(ui, cx, &p, &mut t.steering_expo);
             let linear = Param::new(
                 s.expo_linear,
@@ -118,8 +131,10 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.tip_smoothing,
                 d.steering_smoothing_ms,
                 0.0..=200.0,
-                Fmt::Num(1),
-            );
+                Fmt::Unit(1, "ms"),
+            )
+            .steps(1.0, 0.1)
+            .zero(s.switch_off);
             param_row(ui, cx, &p, &mut t.steering_smoothing_ms);
         }
         SteeringMode::SelfCenter => {
@@ -128,7 +143,7 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.tip_spring,
                 d.steering_spring_strength,
                 0.0..=1.0,
-                Fmt::Num(2),
+                Fmt::Unit(2, "/s"),
             );
             param_row(ui, cx, &p, &mut t.steering_spring_strength);
         }
@@ -138,8 +153,10 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 s.tip_adaptive_cutoff,
                 d.steering_adaptive_min_cutoff_hz,
                 0.5..=30.0,
-                Fmt::Num(1),
-            );
+                Fmt::Unit(1, "Hz"),
+            )
+            .steps(0.5, 0.1)
+            .log();
             param_row(ui, cx, &cutoff, &mut t.steering_adaptive_min_cutoff_hz);
             let beta = Param::new(
                 s.adaptive_beta,
@@ -147,7 +164,8 @@ fn mode_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, mode: SteeringMod
                 d.steering_adaptive_beta,
                 0.0..=50.0,
                 Fmt::Num(1),
-            );
+            )
+            .steps(0.5, 0.1);
             param_row(ui, cx, &beta, &mut t.steering_adaptive_beta);
         }
     }
@@ -161,7 +179,8 @@ fn shape_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         d.steering_deadzone,
         0.0..=0.5,
         Fmt::PCT1,
-    );
+    )
+    .steps(0.005, 0.001);
     param_row(ui, cx, &dz, &mut t.steering_deadzone);
     let sat = Param::new(
         s.saturation,
@@ -176,32 +195,34 @@ fn shape_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning) {
         s.tip_recenter_ms,
         f64::from(d.steering_recenter_ms),
         ranges::span(&ranges::STEERING_RECENTER_MS),
-        Fmt::Num(0),
-    );
+        Fmt::Unit(0, "ms"),
+    )
+    .steps(10.0, 1.0);
     param_row_i32(ui, cx, &recenter, &mut t.steering_recenter_ms);
 }
 
-fn advanced(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
+fn shared_rows(ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
     let (s, d) = (cx.s, Config::default());
-    ui.label(RichText::new(s.shared_note).color(theme::MUTED));
-    grid(ui, "steer_advanced_rows", |ui| {
-        let rate = Param::new(
-            s.max_rate,
-            s.tip_max_rate,
-            d.steering_max_rate_pct_s,
-            0.0..=10000.0,
-            Fmt::Num(0),
-        );
-        param_row(ui, cx, &rate, &mut cfg.steering_max_rate_pct_s);
-        let scale = Param::new(
-            s.dpi_scale,
-            s.tip_dpi_scale,
-            d.mouse_dpi_scale,
-            0.5..=2.0,
-            Fmt::Num(2),
-        );
-        param_row(ui, cx, &scale, &mut cfg.mouse_dpi_scale);
-    });
+    let rate = Param::new(
+        s.max_rate,
+        s.tip_max_rate,
+        d.steering_max_rate_pct_s,
+        0.0..=10000.0,
+        RATE_FMT,
+    )
+    .steps(100.0, 10.0)
+    .zero(s.no_limit);
+    param_row(ui, cx, &rate, &mut cfg.steering_max_rate_pct_s);
+    let scale = Param::new(
+        s.dpi_scale,
+        s.tip_dpi_scale,
+        d.mouse_dpi_scale,
+        0.5..=2.0,
+        Fmt::Num(2),
+    )
+    .steps(0.05, 0.01)
+    .log();
+    param_row(ui, cx, &scale, &mut cfg.mouse_dpi_scale);
 }
 
 pub fn steering_defaults(t: &Tuning) -> Tuning {

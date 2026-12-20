@@ -9,32 +9,34 @@ use eframe::egui::{
 use mousedrive::config::{Config, UI_ZOOM_RANGE};
 use mousedrive::status::AppStatus;
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(0x0F, 0x11, 0x13);
-pub const RAIL: Color32 = Color32::from_rgb(0x15, 0x18, 0x1B);
-pub const SURFACE: Color32 = Color32::from_rgb(0x1C, 0x20, 0x24);
-pub const ELEVATED: Color32 = Color32::from_rgb(0x2B, 0x31, 0x37);
-const HOVER: Color32 = Color32::from_rgb(0x3A, 0x42, 0x4B);
+pub const BACKGROUND: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x0E);
+pub const RAIL: Color32 = Color32::from_rgb(0x11, 0x13, 0x16);
+pub const SURFACE: Color32 = Color32::from_rgb(0x18, 0x1A, 0x1E);
+pub const ELEVATED: Color32 = Color32::from_rgb(0x23, 0x27, 0x2C);
+const HOVER: Color32 = BORDER;
 /// Decorative lines only; use [`OUTLINE`] where the edge itself has to be seen.
-pub const BORDER: Color32 = Color32::from_rgb(0x39, 0x41, 0x4A);
-pub const OUTLINE: Color32 = Color32::from_rgb(0x6F, 0x7A, 0x87);
-pub const TEXT: Color32 = Color32::from_rgb(0xF2, 0xF5, 0xF7);
-pub const MUTED: Color32 = Color32::from_rgb(0xB2, 0xBA, 0xC3);
+pub const BORDER: Color32 = Color32::from_rgb(0x32, 0x37, 0x3E);
+pub const OUTLINE: Color32 = Color32::from_rgb(0x6C, 0x75, 0x80);
+pub const TEXT: Color32 = Color32::from_rgb(0xF5, 0xF7, 0xFA);
+pub const MUTED: Color32 = Color32::from_rgb(0xAE, 0xB6, 0xC0);
 
 /// Logo inks, the same as in the files in `image/`.
 pub const LOGO_RED: Color32 = Color32::from_rgb(0xFF, 0x28, 0x00);
 pub const LOGO_CREAM: Color32 = Color32::from_rgb(0xF4, 0xED, 0xE1);
 
-pub const ACCENT: Color32 = Color32::from_rgb(0x46, 0xE5, 0xF8);
+pub const ACCENT: Color32 = Color32::from_rgb(0x31, 0x8D, 0xFF);
 pub const PRIMARY: Color32 = ACCENT;
-pub const SELECTED: Color32 = Color32::from_rgb(0x12, 0x32, 0x3A);
-const SELECTION: Color32 = Color32::from_rgb(0x0E, 0x56, 0x62);
+pub const SELECTED: Color32 = Color32::from_rgb(0x0D, 0x23, 0x42);
+const SELECTION: Color32 = Color32::from_rgb(0x12, 0x49, 0x8F);
 
-pub const OK: Color32 = Color32::from_rgb(0x52, 0xD9, 0x82);
-pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x64, 0x59);
-pub const WARN: Color32 = Color32::from_rgb(0xFB, 0xB0, 0x34);
-pub const INFO: Color32 = Color32::from_rgb(0x4D, 0x9D, 0xFF);
-const ORANGE: Color32 = Color32::from_rgb(0xFA, 0x7B, 0x26);
-const YELLOW: Color32 = Color32::from_rgb(0xEB, 0xD9, 0x2B);
+pub const OK: Color32 = Color32::from_rgb(0x00, 0xE6, 0x77);
+pub const ERROR: Color32 = Color32::from_rgb(0xFF, 0x4B, 0x36);
+pub const WARN: Color32 = AMBER;
+pub const INFO: Color32 = ACCENT;
+const AMBER: Color32 = Color32::from_rgb(0xF5, 0x94, 0x00);
+const ORANGE: Color32 = Color32::from_rgb(0xFE, 0x59, 0x00);
+const YELLOW: Color32 = Color32::from_rgb(0xF9, 0xEA, 0x00);
+const MAGENTA: Color32 = Color32::from_rgb(0xFF, 0x12, 0xF7);
 
 const STROKE_WIDTH: f32 = 1.0;
 const CORNER: u8 = 8;
@@ -69,7 +71,7 @@ pub enum ZoomKey {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
-    pub accent: Color32,
+    pub steering: Color32,
     pub throttle: Color32,
     pub brake: Color32,
     pub clutch: Color32,
@@ -80,17 +82,17 @@ pub struct Palette {
 
 impl Palette {
     pub fn new(colorblind: bool) -> Self {
-        let (throttle, brake, clutch) = if colorblind {
-            (INFO, ORANGE, YELLOW)
+        let [steering, throttle, brake, clutch, handbrake] = if colorblind {
+            [TEXT, ACCENT, ORANGE, YELLOW, MAGENTA]
         } else {
-            (OK, ERROR, INFO)
+            [ACCENT, OK, ERROR, AMBER, TEXT]
         };
         Self {
-            accent: ACCENT,
+            steering,
             throttle,
             brake,
             clutch,
-            handbrake: TEXT,
+            handbrake,
             ok: OK,
             update: INFO,
         }
@@ -220,10 +222,6 @@ pub fn primary_button(ui: &mut Ui, label: impl Into<String>) -> Response {
     )
 }
 
-pub fn heading(ui: &mut Ui, title: &str) {
-    ui.label(RichText::new(title).size(28.0).strong().color(TEXT));
-}
-
 pub fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(14.).color(MUTED));
 }
@@ -309,7 +307,7 @@ mod tests {
     }
 
     fn signals(p: &Palette) -> [Color32; 5] {
-        [p.accent, p.throttle, p.brake, p.clutch, p.handbrake]
+        [p.steering, p.throttle, p.brake, p.clutch, p.handbrake]
     }
 
     #[test]
@@ -318,7 +316,7 @@ mod tests {
         let colors = palettes
             .iter()
             .flat_map(signals)
-            .chain([TEXT, MUTED, OK, ERROR, WARN, INFO]);
+            .chain([ACCENT, TEXT, MUTED, OK, ERROR, WARN, INFO]);
         for color in colors {
             for surface in SURFACES {
                 let ratio = contrast(color, surface);

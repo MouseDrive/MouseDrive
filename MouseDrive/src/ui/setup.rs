@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::theme;
 #[cfg(target_os = "linux")]
 use eframe::egui::Context;
-use eframe::egui::{DragValue, OpenUrl, RichText, Ui};
+use eframe::egui::{Align2, DragValue, FontId, OpenUrl, RichText, Ui, vec2};
 use mousedrive::control::{Command, SetupInfo, Shared, Snapshot};
 use mousedrive::setup::{
     Check, CheckId, CheckState, DeviceState, OpenErrorKind, Owner, SetupReport, format_version,
@@ -34,6 +34,8 @@ const VJOY_DEFAULT_DIR: &str = r"C:\Program Files\vJoy\x64";
 #[cfg(target_os = "linux")]
 const SETUP_LINK_URL: &str = "https://github.com/MouseDrive/MouseDrive#linux";
 
+const STEP_INDENT: f32 = 24.0;
+const STEP_TITLE: f32 = 18.0;
 const SHOW_VERSIONS: bool = cfg!(windows);
 const SHOW_DEVICE_NUMBER: bool = cfg!(windows);
 
@@ -301,8 +303,7 @@ impl SetupUi {
         let problem = first_problem(&rows);
         let blocked = problem.is_some_and(|r| r.state == CheckState::Fail);
         let ready = !blocked && can_bind(snap);
-        theme::card(ui, |ui| {
-            step(ui, 1, cx.s.step_setup, true);
+        step(ui, 1, cx.s.step_setup, true, |ui| {
             if blocked {
                 theme::hint(ui, cx.s.setup_intro);
             }
@@ -329,8 +330,7 @@ impl SetupUi {
                 linux::commands(ui, cx, _live);
             }
         });
-        theme::card(ui, |ui| {
-            step(ui, 2, cx.s.live_title, ready);
+        step(ui, 2, cx.s.live_title, ready, |ui| {
             if ready && snap.status == AppStatus::Paused {
                 theme::hint(ui, cx.s.setup_paused);
                 if theme::primary_button(ui, cx.s.setup_start).clicked() {
@@ -342,8 +342,7 @@ impl SetupUi {
                 theme::hint(ui, cx.s.setup_pending);
             }
         });
-        theme::card(ui, |ui| {
-            step(ui, 3, cx.s.step_bind, ready);
+        step(ui, 3, cx.s.step_bind, ready, |ui| {
             theme::hint(ui, cx.s.step_bind_desc);
             ui.add_enabled_ui(ready, |ui| next_steps(ui, cx, open_bind_helper));
         });
@@ -387,14 +386,24 @@ fn rows_grid(ui: &mut Ui, cx: &Cx, rows: &[Row]) {
     }
 }
 
-fn step(ui: &mut Ui, number: u8, title: &str, active: bool) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(format!("{number:02}"))
-                .monospace()
-                .color(if active { theme::ACCENT } else { theme::MUTED }),
-        );
-        ui.label(RichText::new(title).size(18.).strong());
+fn step(ui: &mut Ui, number: u8, title: &str, active: bool, add: impl FnOnce(&mut Ui)) {
+    if number > 1 {
+        ui.add_space(8.);
+        ui.separator();
+        ui.add_space(8.);
+    }
+    let color = if active { theme::ACCENT } else { theme::MUTED };
+    ui.horizontal_top(|ui| {
+        let size = vec2(STEP_INDENT, ui.spacing().interact_size.y);
+        let (_, area) = ui.allocate_space(size);
+        let number = number.to_string();
+        let font = FontId::proportional(STEP_TITLE);
+        ui.painter()
+            .text(area.left_center(), Align2::LEFT_CENTER, number, font, color);
+        ui.vertical(|ui| {
+            ui.horizontal_wrapped(|ui| ui.label(RichText::new(title).size(STEP_TITLE)));
+            add(ui);
+        });
     });
 }
 
@@ -460,7 +469,7 @@ fn live_test(ui: &mut Ui, cx: &Cx, snap: &Snapshot) {
                 cx.s.g_steering,
                 (f.steering, snap.steering_raw),
                 0.,
-                cx.pal.accent,
+                cx.pal.steering,
             );
         }
         1 => {

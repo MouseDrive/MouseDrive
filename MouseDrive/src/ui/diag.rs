@@ -14,6 +14,7 @@ use mousedrive::priority::ThreadPriority;
 use mousedrive::setup::format_version;
 use mousedrive::{input, instance};
 
+use super::page::quiet;
 use super::theme;
 use super::widgets::{Cx, output_name};
 use crate::lang::{Lang, Strings, fill, strings};
@@ -200,9 +201,7 @@ impl DiagUi {
         ui.horizontal_wrapped(|ui| {
             if ui.available_width() > 438. || self.open {
                 super::status_bar::chips(ui, cx, snap, cfg);
-                ui.add_space(6.);
-                ui.separator();
-                ui.add_space(6.);
+                ui.add_space(super::status_bar::FACT_GAP);
                 ui.label(
                     RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
                         .small()
@@ -216,10 +215,8 @@ impl DiagUi {
                 ui.with_layout(
                     eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
                     |ui| {
-                        ui.toggle_value(
-                            &mut self.open,
-                            RichText::new(cx.s.system_details).size(13.),
-                        );
+                        let label = RichText::new(cx.s.system_details).size(13.);
+                        quiet(ui, |ui| ui.toggle_value(&mut self.open, label));
                     },
                 );
             } else {

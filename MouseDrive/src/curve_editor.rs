@@ -75,14 +75,13 @@ pub fn curve_editor(
     s: &Strings,
     lang: Lang,
 ) -> bool {
-    ui.label(RichText::new(title).strong());
     let id = ui.make_persistent_id(("curve_editor", title));
     let mut changed = header(ui, id, curve, s);
     let mut sel = load_selection(ui, id, curve);
 
     let width = ui.available_width().min(EDITOR_MAX_WIDTH);
-    let (response, painter) =
-        ui.allocate_painter(vec2(width, EDITOR_HEIGHT), Sense::click_and_drag());
+    let response = ui.allocate_response(vec2(width, EDITOR_HEIGHT), Sense::click_and_drag());
+    let painter = ui.painter_at(response.rect.expand(HANDLE_SIZE));
     let map = Mapping::new(response.rect, display);
     paint_background(ui, &painter, &map, response.has_focus());
     paint_curve(ui, &painter, &map, curve);
@@ -107,15 +106,17 @@ fn header(ui: &mut Ui, id: Id, curve: &mut Curve, s: &Strings) -> bool {
             CurveMode::Linear => s.curve_linear,
             CurveMode::Smooth => s.curve_smooth,
         };
-        ComboBox::new(id.with("mode"), s.curve_mode)
+        let mode = ComboBox::from_id_salt(id.with("mode"))
             .selected_text(mode_name)
             .width(90.0)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut curve.mode, 0, s.curve_linear);
                 ui.selectable_value(&mut curve.mode, 1, s.curve_smooth);
-            });
+            })
+            .response
+            .on_hover_text(s.curve_mode);
         changed |= curve.mode != before;
-        ComboBox::from_id_salt(id.with("preset"))
+        let presets = ComboBox::from_id_salt(id.with("preset"))
             .selected_text(s.curve_preset)
             .width(110.0)
             .show_ui(ui, |ui| {
@@ -125,7 +126,12 @@ fn header(ui: &mut Ui, id: Id, curve: &mut Curve, s: &Strings) -> bool {
                         changed = true;
                     }
                 }
-            });
+            })
+            .response;
+        for (list, name) in [(mode, s.curve_mode), (presets, s.curve_preset)] {
+            ui.ctx()
+                .accesskit_node_builder(list.id, |node| node.set_label(name));
+        }
         if ui
             .add_enabled(!curve.is_identity(), Button::new(s.curve_reset))
             .clicked()

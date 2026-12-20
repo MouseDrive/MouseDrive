@@ -279,6 +279,9 @@ fn input_lost_hint<'a>(snap: &Snapshot, s: &'a Strings) -> Option<&'a str> {
     (snap.drops_since_center > 0).then_some(s.det_input_lost)
 }
 
+/// Between two facts at the bottom of the window.
+pub(super) const FACT_GAP: f32 = 14.;
+
 pub(super) fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     let dot = match snap.connection {
         Connection::Connected => cx.pal.ok,
@@ -286,9 +289,7 @@ pub(super) fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
     };
     chip(ui, &output_name(cx.s, cfg), Some(dot));
     if snap.mouse_hz > 0.0 {
-        ui.add_space(6.);
-        ui.separator();
-        ui.add_space(6.);
+        ui.add_space(FACT_GAP);
         let hz = cx.lang.num(snap.mouse_hz, 0);
         chip(ui, &fill(cx.s.chip_mouse_hz, &[("hz", &hz)]), None);
     }

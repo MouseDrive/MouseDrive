@@ -5,7 +5,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use eframe::egui::{Button, Color32, RichText, Ui};
+use eframe::egui::{Button, Color32, Rangef, RichText, Ui};
 use egui_plot::{Legend, Line, LineStyle, Plot, PlotPoints, VLine};
 use mousedrive::config::Tuning;
 use mousedrive::control::Shared;
@@ -20,6 +20,11 @@ use crate::lang::fill;
 
 pub const WINDOWS_S: [u32; 3] = [5, 10, 30];
 const DEFAULT_WINDOW_S: u32 = 10;
+/// Hides the lines between round values and keeps the others faint.
+const GRID_SPACING: Rangef = Rangef {
+    min: 24.0,
+    max: 600.0,
+};
 const PLOT_HEIGHT: f32 = 320.0;
 const COLUMNS: usize = 400;
 const LMB_Y: (f64, f64) = (-1.35, -1.15);
@@ -184,6 +189,7 @@ impl Monitor {
             .allow_scroll(false)
             .allow_boxed_zoom(false)
             .allow_double_click_reset(false)
+            .grid_spacing(GRID_SPACING)
             .include_x(-f64::from(self.window_s))
             .include_x(0.0)
             .include_y(LMB_Y.0.min(RMB_Y.0))
@@ -493,7 +499,7 @@ fn traces<'a>(graph: &Graph, cx: &Cx, weak: Color32) -> Vec<Line<'a>> {
     let mut lines = vec![
         Line::new(s.tr_steer_raw, graph.trace(Channel::Raw)).color(weak),
         Line::new(s.tr_steer_out, graph.trace(Channel::Steering))
-            .color(cx.pal.accent)
+            .color(cx.pal.steering)
             .width(1.5_f32),
         Line::new(s.tr_throttle, graph.trace(Channel::Throttle))
             .color(cx.pal.throttle)
