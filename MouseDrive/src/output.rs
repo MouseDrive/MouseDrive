@@ -116,6 +116,11 @@ pub trait OutputBackend {
 
     fn describe(&self) -> String;
 
+    /// True when the last write already left the device at `frame`.
+    fn shows(&self, _frame: &OutputFrame) -> bool {
+        false
+    }
+
     fn survives_reconnect(&self) -> bool {
         false
     }
@@ -171,5 +176,9 @@ impl OutputBackend for MockBackend {
 
     fn describe(&self) -> String {
         "mock".to_string()
+    }
+
+    fn shows(&self, frame: &OutputFrame) -> bool {
+        self.frames.last() == Some(frame)
     }
 }

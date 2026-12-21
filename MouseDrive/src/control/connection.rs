@@ -10,6 +10,9 @@ pub(crate) const LOST_GIVE_UP_MS: f64 = 15_000.0;
 /// Failed writes must last this long as well, because fast mouse movement makes
 /// many ticks in a short time.
 const LOST_AFTER_MS: f64 = 100.0;
+/// Unchanged values are still repeated this often: a program that opens the
+/// device sees centred axes, so half throttle and brake, until a report comes.
+const REPEAT_MS: f64 = 20.0;
 
 pub(crate) struct ConnectionManager {
     backend: Option<Box<dyn OutputBackend>>,
@@ -20,6 +23,8 @@ pub(crate) struct ConnectionManager {
     backend_desc: Option<String>,
     writes: WriteHealth,
     failing_since_ms: Option<f64>,
+    /// Time of the last write, or nothing when it failed.
+    written_ms: Option<f64>,
     reconnects: u32,
     connected_once: bool,
     next_retry_ms: f64,
@@ -47,6 +52,7 @@ impl ConnectionManager {
             backend_desc: None,
             writes: WriteHealth::default(),
             failing_since_ms: None,
+            written_ms: None,
             reconnects: 0,
             connected_once: false,
             next_retry_ms: 0.0,
@@ -172,7 +178,13 @@ impl ConnectionManager {
         let Some(backend) = self.backend.as_mut() else {
             return;
         };
-        self.writes.record(backend.write(frame));
+        let recent = self.written_ms.is_some_and(|at| now_ms - at < REPEAT_MS);
+        if recent && backend.shows(frame) {
+            return;
+        }
+        let result = backend.write(frame);
+        self.written_ms = result.is_ok().then_some(now_ms);
+        self.writes.record(result);
         if self.writes.consecutive_failures == 0 {
             self.failing_since_ms = None;
             return;
@@ -241,6 +253,7 @@ impl ConnectionManager {
         self.backend = None;
         self.backend_desc = None;
         self.failing_since_ms = None;
+        self.written_ms = None;
     }
 
     fn set_report(&mut self, report: SetupReport) {
@@ -305,6 +318,59 @@ mod tests {
         }
         // Slow loops still need the same number of failed writes.
         assert_eq!(lost_after_ms(20.0), 480.0);
+    }
+
+    fn connected(backend: MockBackend) -> ConnectionManager {
+        let mut conn = ConnectionManager::new(1, 0, false, false);
+        conn.on_connected(Box::new(backend));
+        conn
+    }
+
+    #[test]
+    fn unchanged_values_are_repeated_at_a_slow_rate() {
+        for tick_ms in [0.5, 1.0, 4.0] {
+            let mut conn = connected(MockBackend::default());
+            for tick in 0..(1000.0 / tick_ms) as u32 {
+                conn.write(&OutputFrame::NEUTRAL, f64::from(tick) * tick_ms);
+            }
+            assert_eq!(conn.writes().ok_writes, 50, "{tick_ms} ms ticks");
+        }
+        // A loop slower than the repeat time still writes on every tick.
+        let mut conn = connected(MockBackend::default());
+        (0..10).for_each(|tick| conn.write(&OutputFrame::NEUTRAL, f64::from(tick) * 20.0));
+        assert_eq!(conn.writes().ok_writes, 10);
+    }
+
+    #[test]
+    fn changed_values_and_retries_are_written_at_once() {
+        let mut conn = connected(MockBackend::default());
+        for tick in 0..10u32 {
+            let steering = f64::from(tick % 2) * 0.1;
+            let frame = OutputFrame {
+                steering,
+                ..OutputFrame::NEUTRAL
+            };
+            conn.write(&frame, f64::from(tick) * 0.5);
+        }
+        assert_eq!(conn.writes().ok_writes, 10);
+
+        let mut conn = connected(MockBackend {
+            fail_next: 3,
+            ..MockBackend::default()
+        });
+        (0..5).for_each(|tick| conn.write(&OutputFrame::NEUTRAL, f64::from(tick)));
+        let writes = conn.writes();
+        assert_eq!((writes.failed_writes, writes.ok_writes), (3, 1));
+    }
+
+    #[test]
+    fn a_new_device_gets_the_values_even_when_they_did_not_change() {
+        let mut conn = connected(MockBackend::default());
+        conn.write(&OutputFrame::NEUTRAL, 0.0);
+        conn.reconnect_now(1.0);
+        conn.on_connected(Box::new(MockBackend::default()));
+        conn.write(&OutputFrame::NEUTRAL, 2.0);
+        assert_eq!(conn.writes().ok_writes, 2);
     }
 
     #[test]

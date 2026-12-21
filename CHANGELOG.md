@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   average, and from about 4.3 ms to 0.5 ms at the 99th percentile. The loop
   rate setting now applies while the mouse is still. Ticks that the mouse
   starts stay at least 0.5 ms apart.
+- **Lower load while idle.** On Windows an unchanged vJoy report is no longer
+  written on every tick. A change still goes out at once, and unchanged values
+  are repeated every 20 ms. With the mouse still, the control loop uses about
+  45% less processor time and the whole program about 25% less (about 40% less
+  while minimized). The *ok* counter in the diagnostics now rises more slowly,
+  because it counts only the reports that were sent.
 - **Diagnostics.** The loop line shows the setting as *idle rate* instead of
   *target*, because the measured rate now rises with mouse movement.
 - **Settings pages.** Every setting is one row with the same columns: name,
@@ -42,16 +48,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clutch and magenta for handbrake. The limit marks on the gauges have dark
   edges, so they show on every colour.
 
+### Fixed
+
+- **Waking from sleep.** The time the computer slept no longer counts as one very
+  slow control tick, which caused a false slow-loop warning for a few seconds.
+
 ## [0.7.1] - 2026-12-03
 
 Security and dependency update. There are no new features or settings.
 
 ### Security
-
-### Fixed
-
-- **Waking from sleep.** The time the computer slept no longer counts as one very
-  slow control tick, which caused a false slow-loop warning for a few seconds.
 
 - **Update archives.** The auto-updater reads release archives with `zip`
   9.9.0, which includes the fix for GHSA-m665-v7pm-7grj (CVE-2026-115905):

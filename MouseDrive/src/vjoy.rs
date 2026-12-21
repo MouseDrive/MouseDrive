@@ -107,6 +107,12 @@ impl JoystickPositionV3 {
         };
         self.l_buttons = frame.buttons as i32;
     }
+
+    fn shows(&self, frame: &OutputFrame, ranges: &AxisRanges) -> bool {
+        let mut next = *self;
+        next.apply(frame, ranges);
+        next == *self
+    }
 }
 
 pub struct VJoyLib {
@@ -460,6 +466,10 @@ impl OutputBackend for VJoyDevice {
     fn describe(&self) -> String {
         format!("vJoy #{} ({})", self.id, self.lib.path.display())
     }
+
+    fn shows(&self, frame: &OutputFrame) -> bool {
+        self.position.shows(frame, &self.ranges)
+    }
 }
 
 impl Drop for VJoyDevice {
@@ -473,6 +483,28 @@ impl Drop for VJoyDevice {
         // SAFETY: bu süreç cihazı sahiplenmişti.
         unsafe { (self.lib.relinquish)(self.id) };
     }
+}
+
+#[test]
+fn only_a_change_of_a_whole_device_step_counts_as_a_new_position() {
+    let ranges = AxisRanges::default();
+    let mut pos = JoystickPositionV3::base(1, &ranges);
+    let frame = |steering, throttle| OutputFrame {
+        steering,
+        throttle,
+        ..OutputFrame::NEUTRAL
+    };
+    pos.apply(&frame(0.5, 0.25), &ranges);
+    assert!(pos.shows(&frame(0.5, 0.25), &ranges));
+    assert!(pos.shows(&frame(0.5 + 1e-7, 0.25), &ranges));
+    let step = 1.0 / f64::from(ranges.throttle.max);
+    assert!(!pos.shows(&frame(0.5 + 2.0 * step, 0.25), &ranges));
+    assert!(!pos.shows(&frame(0.5, 0.25 + step), &ranges));
+    let buttons = OutputFrame {
+        buttons: 1,
+        ..frame(0.5, 0.25)
+    };
+    assert!(!pos.shows(&buttons, &ranges));
 }
 
 #[test]
