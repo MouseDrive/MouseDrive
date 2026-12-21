@@ -23,6 +23,8 @@ const LOOP_STATS_WINDOW: usize = 1000;
 const NANOS_PER_MS: f64 = 1_000_000.0;
 const RESUME_SETTLE_MS: f64 = 1500.0;
 const CURSOR_LOCK_CHECK_MS: f64 = 50.0;
+/// A gap this long means that the computer slept, not that the loop is slow.
+const SLEEP_GAP_MS: f64 = 5000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbSide {
@@ -256,8 +258,16 @@ impl Engine {
         };
         self.last_now_ms = Some(now_ms);
         self.tick_count += 1;
-        self.loop_stats.record(dt_ms);
+        self.record_period(dt_ms);
         dt_ms
+    }
+
+    fn record_period(&mut self, dt_ms: f64) {
+        if dt_ms >= SLEEP_GAP_MS {
+            self.reset_loop_stats();
+        } else {
+            self.loop_stats.record(dt_ms);
+        }
     }
 
     fn pick_up_config(&mut self, shared: &Shared, io: &mut impl ControlIo, now_ms: f64) {
@@ -924,4 +934,25 @@ fn pedal_bindings_use_raw_buttons_and_suppress_keys_during_editing() {
     }
     assert!(pedal_down(65, false, false, false, |key| key == 65));
     assert!(!pedal_down(65, true, true, true, |_| unreachable!()));
+}
+
+#[test]
+fn waking_from_sleep_does_not_look_like_a_slow_loop() {
+    let mut engine = Engine::new(Config::default(), 0, Options::default());
+    let interval_ms = engine.interval_ms();
+    let mut slow_after = |gap_ms: f64| {
+        for _ in 0..LOOP_STATS_WINDOW {
+            engine.record_period(interval_ms);
+        }
+        engine.record_period(gap_ms);
+        let health = Health {
+            loop_hz: engine.loop_stats.summary().hz,
+            target_hz: 1000.0 / interval_ms,
+            ..Health::default()
+        };
+        health.slow_loop()
+    };
+    assert!(!slow_after(interval_ms));
+    assert!(slow_after(1000.0), "a real stall is still reported");
+    assert!(!slow_after(8.0 * 3_600_000.0));
 }

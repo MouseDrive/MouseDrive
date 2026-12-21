@@ -48,6 +48,11 @@ Security and dependency update. There are no new features or settings.
 
 ### Security
 
+### Fixed
+
+- **Waking from sleep.** The time the computer slept no longer counts as one very
+  slow control tick, which caused a false slow-loop warning for a few seconds.
+
 - **Update archives.** The auto-updater reads release archives with `zip`
   9.9.0, which includes the fix for GHSA-m665-v7pm-7grj (CVE-2026-115905):
   versions before 9.4.1 could see different file names in an archive's
