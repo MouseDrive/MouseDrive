@@ -295,6 +295,7 @@ fn run_window(
         options,
         Box::new(move |cc| {
             launch.exit_request.attach(&cc.egui_ctx);
+            ui::install_fonts(&cc.egui_ctx);
             let mut app = App::new(
                 startup,
                 shared,

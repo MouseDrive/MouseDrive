@@ -29,6 +29,9 @@ found=$(package_info "$crate")
 version=${found%%$'\t'*}
 fonts_dir="$(dirname "${found#*$'\t'}")/fonts"
 
+symbols_license="$(dirname "$manifest")/font/OFL.txt"
+[[ -f $symbols_license ]] || fail "the license of the symbol font is missing: $symbols_license"
+
 cantarell_crate=sctk-adwaita
 cantarell_notices=(
     'Copyright (c) 2009-2011, Understanding Limited (dave@understandinglimited.com),'
@@ -55,12 +58,16 @@ output=$(mktemp)
 trap 'rm -f "$section" "$output"' EXIT
 {
     printf '    <h2 id="fonts">Fonts bundled by egui</h2>\n'
-    printf '    <p>%s %s embeds these fonts in the program. Their license texts:</p>\n' "$crate" "$version"
+    printf '    <p>%s %s is the source of the text fonts in the program. The license texts it comes with:</p>\n' "$crate" "$version"
     for text in "${texts[@]}"; do
         printf '    <section>\n        <h3>%s</h3>\n        <pre class="license-text">' "$(basename "$text")"
         escape "$text"
         printf '</pre>\n    </section>\n'
     done
+    printf '    <h2 id="symbols">Symbol font</h2>\n'
+    printf '    <section>\n        <h3>symbols.ttf</h3>\n        <pre class="license-text">'
+    escape "$symbols_license"
+    printf '</pre>\n    </section>\n'
     if [[ -n $cantarell_font ]]; then
         printf '    <h2 id="cantarell">Cantarell font in Wayland window decorations</h2>\n'
         printf '    <p>%s %s embeds the Cantarell Regular font for the title bars that MouseDrive draws itself on Wayland desktops without server-side decorations (for example GNOME).</p>\n' "$cantarell_crate" "${cantarell_found%%$'\t'*}"
@@ -79,6 +86,7 @@ awk -v marker="$marker" -v section="$section" '
 for text in "${texts[@]}"; do
     grep -qF "<h3>$(basename "$text")</h3>" "$output" || fail "the license text $(basename "$text") is missing from the generated file"
 done
+grep -qF 'id="symbols"' "$output" || fail "the symbol font license is missing from the generated file"
 [[ -z $cantarell_font ]] || grep -qF 'id="cantarell"' "$output" || fail "the Cantarell notice is missing from the generated file"
 cat "$output" >"$html"
-echo "added ${#texts[@]} font license texts of $crate $version${cantarell_font:+ and the Cantarell notice} to $html"
+echo "added ${#texts[@]} font license texts of $crate $version, the symbol font license${cantarell_font:+ and the Cantarell notice} to $html"

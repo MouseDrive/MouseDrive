@@ -287,6 +287,7 @@ MouseDrive/
 ├── build.rs               # Embeds the app icon and version info in mousedrive.exe
 ├── deny.toml              # cargo-deny policy: advisories, licenses, sources
 ├── about.toml, about.hbs  # cargo-about: THIRD_PARTY_LICENSES.html shipped with releases
+├── font/                  # Symbol font for the interface, its license and the script that builds it
 ├── image/                 # Logo, app icon (.svg / .png / .ico), README banner, screenshot (also used by the AppStream metainfo)
 └── src/
     ├── main.rs            # App binary: startup/shutdown order, eframe window

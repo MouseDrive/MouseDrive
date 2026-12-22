@@ -42,6 +42,7 @@ pub(super) fn draw(ctx: &Context, app: &mut App, size: Vec2, events: Vec<Event>)
         events,
         ..Default::default()
     };
+    install_fonts(ctx);
     app.apply_view(ctx);
     let cx = app.cx();
     let mut output = ctx.run_ui(input, |ui| app.render_panels(ui, &cx, 0.));
@@ -58,6 +59,7 @@ fn frame(ctx: &Context, app: &mut App, now_ms: f64, events: Vec<Event>) -> FullO
         events,
         ..Default::default()
     };
+    install_fonts(ctx);
     app.apply_view(ctx);
     let cx = app.cx();
     let mut output = ctx.run_ui(input, |ui| {
