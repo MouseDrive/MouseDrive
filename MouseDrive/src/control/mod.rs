@@ -3,6 +3,8 @@ mod connection;
 mod engine;
 pub mod guard;
 mod io;
+#[cfg(test)]
+mod setting_change_tests;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};

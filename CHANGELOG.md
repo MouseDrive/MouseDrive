@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   45% less processor time and the whole program about 25% less (about 40% less
   while minimized). The *ok* counter in the diagnostics now rises more slowly,
   because it counts only the reports that were sent.
+- **Changing settings mid-corner.** A profile, A/B or steering setting change no
+  longer makes a turned wheel jump. The output starts where it is and reaches
+  the new settings within 100 ms, while mouse movement keeps its full effect.
+  Before, only a change of the steering mode or response layer was eased, and
+  mouse movement was weaker during that time.
 - **Diagnostics.** The loop line shows the setting as *idle rate* instead of
   *target*, because the measured rate now rises with mouse movement.
 - **Settings pages.** Every setting is one row with the same columns: name,

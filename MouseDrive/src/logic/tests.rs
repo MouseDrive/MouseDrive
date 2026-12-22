@@ -7,6 +7,7 @@ mod pedals;
 mod sensitivity;
 mod speed_brake;
 mod trail;
+mod transition;
 
 const ADAPTIVE_EXPO: &str = include_str!("../../examples/profiles/Adaptive-Expo.toml");
 const ADAPTIVE_EXPO_KONTRA: &str =

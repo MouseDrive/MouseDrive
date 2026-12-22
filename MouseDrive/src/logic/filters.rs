@@ -96,6 +96,25 @@ impl OneEuro {
         };
     }
 
+    pub(super) fn position(&self) -> Option<f64> {
+        self.initialized.then_some(self.x_hat)
+    }
+
+    /// Moves the output without changing the measured speed.
+    pub(super) fn move_to(&mut self, x: f64) {
+        self.x_hat = x;
+        self.initialized = true;
+    }
+
+    /// Time constant at the current speed.
+    pub(super) fn lag_ms(&self, min_cutoff_hz: f64, beta: f64) -> f64 {
+        1000.0 / (TAU * self.cutoff_hz(min_cutoff_hz, beta))
+    }
+
+    fn cutoff_hz(&self, min_cutoff_hz: f64, beta: f64) -> f64 {
+        min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs()
+    }
+
     pub fn is_finite(&self) -> bool {
         self.x_hat.is_finite() && self.dx_hat.is_finite()
     }
@@ -131,7 +150,7 @@ impl OneEuro {
             let derivative_alpha = smoothing_factor(step, DERIVATIVE_CUTOFF_HZ);
             let speed = (x - self.x_hat) / REFERENCE_S;
             self.dx_hat += derivative_alpha * (speed - self.dx_hat);
-            let cutoff = min_cutoff_hz.max(1e-3) + beta.max(0.0) * self.dx_hat.abs();
+            let cutoff = self.cutoff_hz(min_cutoff_hz, beta);
             let mut alpha = smoothing_factor(step, cutoff);
             if fast_s > 0.0 {
                 alpha = alpha.max(ema_alpha(step * 1000.0, super::countersteer::FAST_TAU_MS));

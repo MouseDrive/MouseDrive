@@ -1,7 +1,7 @@
 use super::*;
 use crate::keys::{VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 
-const CENTER: &str = include_str!("../../../examples/profiles/Smooth-Center.toml");
+pub(super) const CENTER: &str = include_str!("../../../examples/profiles/Smooth-Center.toml");
 
 fn manual() -> Config {
     Config {

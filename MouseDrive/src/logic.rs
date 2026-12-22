@@ -167,10 +167,38 @@ const MODE_BLEND_MS: f64 = 100.0;
 const SPRING_STRENGTH_MAX: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug)]
+enum BlendStart {
+    /// A fixed steering position.
+    Position(f64),
+    /// A distance from the new response, so the hand keeps its full strength.
+    Offset(f64),
+}
+
+#[derive(Clone, Copy, Debug)]
 struct ModeBlend {
-    from: f64,
+    from: BlendStart,
     elapsed_ms: f64,
     duration_ms: f64,
+}
+
+impl ModeBlend {
+    fn start(&self, shaped: f64) -> f64 {
+        match self.from {
+            BlendStart::Position(position) => position,
+            BlendStart::Offset(offset) => shaped + offset,
+        }
+    }
+
+    fn progress(&self) -> f64 {
+        self.elapsed_ms / self.duration_ms.max(1.0)
+    }
+
+    fn is_finite(&self) -> bool {
+        self.start(0.0).is_finite()
+            && self.elapsed_ms.is_finite()
+            && self.duration_ms.is_finite()
+            && self.duration_ms > 0.0
+    }
 }
 
 fn all_finite(values: &[f64]) -> bool {
@@ -193,6 +221,19 @@ fn steering_response(t: &Tuning, mode: SteeringMode, target: f64, sat_range: f64
         return target;
     };
     target.signum() * shaped * sat_range
+}
+
+fn saturation_range(t: &Tuning) -> f64 {
+    STEERING_RANGE * t.steering_saturation.clamp(0.5, 1.0)
+}
+
+/// Where the settings place the wheel for a raw position, before any filter.
+fn steering_target(t: &Tuning, steering: f64) -> f64 {
+    let sat_range = saturation_range(t);
+    let steering = steering.clamp(-sat_range, sat_range);
+    let target = apply_deadzone(steering, t.steering_deadzone, sat_range);
+    let mode = SteeringMode::from_i32(t.steering_mode);
+    steering_response(t, mode, target, sat_range)
 }
 
 fn decay_shape_changed(old: &Tuning, new: &Tuning) -> bool {
@@ -222,6 +263,8 @@ pub struct MouseDriveState {
     damper: SteeringDamper,
     sensitivity: sensitivity::Sensitivity,
     mode_blend: Option<ModeBlend>,
+    /// Output that is still beyond a lowered saturation, otherwise zero.
+    above_saturation: f64,
     pub clipped_ticks: u64,
 
     pub throttle: f64,
@@ -266,6 +309,7 @@ impl MouseDriveState {
             damper: SteeringDamper::default(),
             sensitivity: sensitivity::Sensitivity::default(),
             mode_blend: None,
+            above_saturation: 0.0,
             clipped_ticks: 0,
             throttle: 0.0,
             throttle_target: 0.0,
@@ -338,6 +382,7 @@ impl MouseDriveState {
         self.adaptive.reset();
         self.damper.reset();
         self.mode_blend = None;
+        self.above_saturation = 0.0;
     }
 
     pub fn recenter(&mut self, duration_ms: i32) {
@@ -348,8 +393,9 @@ impl MouseDriveState {
         let from = self.steering_filtered;
         self.reset_steering();
         self.steering_filtered = from;
+        self.above_saturation = from.abs();
         self.mode_blend = Some(ModeBlend {
-            from,
+            from: BlendStart::Position(from),
             elapsed_ms: 0.0,
             duration_ms: f64::from(duration_ms),
         });
@@ -361,16 +407,12 @@ impl MouseDriveState {
             self.steering_filtered,
             self.ema_position,
             self.pending_rate_pct_s,
+            self.above_saturation,
         ]) && self.countersteer.is_finite()
             && self.adaptive.is_finite()
             && self.damper.is_finite()
             && self.sensitivity.is_finite()
-            && self.mode_blend.is_none_or(|b| {
-                b.from.is_finite()
-                    && b.elapsed_ms.is_finite()
-                    && b.duration_ms.is_finite()
-                    && b.duration_ms > 0.0
-            });
+            && self.mode_blend.is_none_or(|b| b.is_finite());
         if !steering_ok {
             self.sensitivity = Default::default();
             self.reset_steering();
@@ -420,22 +462,7 @@ impl MouseDriveState {
     }
 
     pub fn reseed_after_config_change(&mut self, old: &Tuning, new: &Tuning) {
-        if old.steering_mode != new.steering_mode
-            || old.steering_layers.self_center != new.steering_layers.self_center
-            || old.steering_layers.expo != new.steering_layers.expo
-            || old.steering_layers.curve != new.steering_layers.curve
-        {
-            self.reseed_steering_mode(SteeringMode::from_i32(new.steering_mode));
-        } else if old.steering_layers.damping_ms != new.steering_layers.damping_ms {
-            if new.steering_layers.damping_ms == 0 && self.damper.moving() {
-                self.mode_blend = Some(ModeBlend {
-                    from: self.steering_filtered,
-                    elapsed_ms: 0.0,
-                    duration_ms: MODE_BLEND_MS,
-                });
-            }
-            self.damper.reset();
-        }
+        self.reseed_steering(old, new);
         self.countersteer.reset();
         if old.throttle_rise_curve != new.throttle_rise_curve
             || old.throttle_fall_curve != new.throttle_fall_curve
@@ -451,18 +478,75 @@ impl MouseDriveState {
         }
     }
 
-    fn reseed_steering_mode(&mut self, to: SteeringMode) {
-        self.damper.reset();
-        if to == SteeringMode::Adaptive {
-            self.adaptive.seed(self.steering_filtered / STEERING_RANGE);
-        } else if to == SteeringMode::Filtered {
-            self.ema_position = self.steering_filtered;
+    /// Keeps the wheel where it is when its settings change, then fades to the
+    /// new response. Without a difference at this position nothing happens.
+    fn reseed_steering(&mut self, old: &Tuning, new: &Tuning) {
+        let old_mode = SteeringMode::from_i32(old.steering_mode);
+        let new_mode = SteeringMode::from_i32(new.steering_mode);
+        let old_target = steering_target(old, self.steering);
+        let filtered = self.filter_position(old_mode, old_target);
+        // A faster filter would release its lag at once; the fade does it instead.
+        let kept = (self.filter_lag_ms(new) / self.filter_lag_ms(old)).min(1.0);
+        let released = (filtered - old_target) * (1.0 - kept);
+        let limit = saturation_range(new);
+        let moved = (filtered + (steering_target(new, self.steering) - old_target) - released)
+            .clamp(-limit, limit);
+        if new_mode != old_mode || moved != filtered {
+            self.move_filter(new_mode, moved);
         }
-        self.mode_blend = (to != SteeringMode::Filtered).then_some(ModeBlend {
-            from: self.steering_filtered,
-            elapsed_ms: 0.0,
-            duration_ms: MODE_BLEND_MS,
+
+        let (remaining, left_ms) = self.mode_blend.map_or((0.0, 0.0), |b| {
+            let left = 1.0 - b.progress();
+            ((b.start(filtered) - filtered) * left, b.duration_ms * left)
         });
+        let mut shift = moved - filtered;
+        if old.steering_layers.damping_ms != new.steering_layers.damping_ms {
+            if new.steering_layers.damping_ms == 0 && self.damper.moving() {
+                shift -= self.steering_filtered - (filtered + remaining);
+            }
+            self.damper.reset();
+        }
+        self.above_saturation = self.steering_filtered.abs();
+        if shift == 0.0 {
+            return;
+        }
+        // Each part keeps its own share of the time. A slider that changes in
+        // small steps can then neither restart nor stretch a running fade.
+        let duration_ms = (remaining.abs() * left_ms + shift.abs() * MODE_BLEND_MS)
+            / (remaining.abs() + shift.abs());
+        self.mode_blend = Some(ModeBlend {
+            from: BlendStart::Offset(remaining - shift),
+            elapsed_ms: 0.0,
+            duration_ms,
+        });
+    }
+
+    fn filter_position(&self, mode: SteeringMode, target: f64) -> f64 {
+        match mode {
+            SteeringMode::Filtered => self.ema_position,
+            SteeringMode::Adaptive => {
+                self.adaptive.position().unwrap_or(target / STEERING_RANGE) * STEERING_RANGE
+            }
+            SteeringMode::Linear | SteeringMode::SelfCenter | SteeringMode::Expo => target,
+        }
+    }
+
+    fn filter_lag_ms(&self, t: &Tuning) -> f64 {
+        match SteeringMode::from_i32(t.steering_mode) {
+            SteeringMode::Filtered => t.steering_smoothing_ms.max(0.0),
+            SteeringMode::Adaptive => self
+                .adaptive
+                .lag_ms(t.steering_adaptive_min_cutoff_hz, t.steering_adaptive_beta),
+            SteeringMode::Linear | SteeringMode::SelfCenter | SteeringMode::Expo => 0.0,
+        }
+    }
+
+    fn move_filter(&mut self, mode: SteeringMode, position: f64) {
+        match mode {
+            SteeringMode::Filtered => self.ema_position = position,
+            SteeringMode::Adaptive => self.adaptive.move_to(position / STEERING_RANGE),
+            SteeringMode::Linear | SteeringMode::SelfCenter | SteeringMode::Expo => {}
+        }
     }
 
     pub fn pedals_idle(&self, input: &TickInput) -> bool {
@@ -527,7 +611,7 @@ impl MouseDriveState {
         speed_kmh: Option<f64>,
     ) {
         let t = &config.tuning;
-        let sat_range = STEERING_RANGE * t.steering_saturation.clamp(0.5, 1.0);
+        let sat_range = saturation_range(t);
         let delta = counts as f64 * config.mouse_dpi_scale;
         self.sensitivity
             .update(&t.steering_layers, delta, dt_ms, speed_kmh);
@@ -547,8 +631,7 @@ impl MouseDriveState {
         }
 
         self.steering = self.steering.clamp(-sat_range, sat_range);
-        let target = apply_deadzone(self.steering, t.steering_deadzone, sat_range);
-        let shaped = steering_response(t, mode, target, sat_range);
+        let shaped = steering_target(t, self.steering);
         let fast_ms = if t.steering_layers.countersteer
             && matches!(mode, SteeringMode::Filtered | SteeringMode::Adaptive)
         {
@@ -560,16 +643,20 @@ impl MouseDriveState {
         };
         let filtered = self.filter_steering(mode, t, shaped, sat_range, dt_ms, fast_ms);
         let blended = self.blend_mode_switch(filtered, dt_ms);
-        // Saturation remains a hard ceiling even if lowered while driving.
+        // Saturation is a hard ceiling. After it is lowered, the output may come
+        // back from beyond it but never moves further out.
+        let limit = sat_range.max(self.above_saturation);
         let goal = self.damper.step(
             self.steering_filtered,
-            blended.clamp(-sat_range, sat_range),
+            blended.clamp(-limit, limit),
             dt_ms,
             t.steering_layers.damping_ms,
         );
         self.steering_filtered = self
             .limit_rate(goal, config.steering_max_rate_pct_s, dt_ms)
-            .clamp(-sat_range, sat_range);
+            .clamp(-limit, limit);
+        let reached = self.steering_filtered.abs();
+        self.above_saturation = if reached > sat_range { reached } else { 0.0 };
     }
 
     fn limit_rate(&mut self, goal: f64, max_rate_pct_s: f64, dt_ms: f64) -> f64 {
@@ -599,12 +686,13 @@ impl MouseDriveState {
             return shaped;
         };
         blend.elapsed_ms += dt_ms;
-        let k = blend.elapsed_ms / blend.duration_ms.max(1.0);
+        let k = blend.progress();
         if k >= 1.0 {
             self.mode_blend = None;
             return shaped;
         }
-        blend.from + (shaped - blend.from) * k
+        let from = blend.start(shaped);
+        from + (shaped - from) * k
     }
 
     fn filter_steering(
