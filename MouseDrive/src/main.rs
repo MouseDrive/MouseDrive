@@ -10,6 +10,8 @@ mod ui;
 #[cfg(feature = "updater")]
 mod update;
 
+#[cfg(feature = "updater")]
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +45,9 @@ struct Threads {
 struct Prepared {
     exit_request: Arc<ExitRequest>,
     instance: Option<InstanceLock>,
+    exe: std::io::Result<PathBuf>,
+    #[cfg(feature = "updater")]
+    trial: Option<update::Trial>,
 }
 
 struct Launch {
@@ -87,12 +92,14 @@ fn main() -> eframe::Result<()> {
     let Some(Prepared {
         exit_request,
         instance,
+        exe,
+        #[cfg(feature = "updater")]
+        trial,
     }) = prepare(&args, cli_lang)
     else {
         return Ok(());
     };
     let previous_crash = take_previous_crash();
-    let exe = std::env::current_exe();
     let _timer = platform::setup_process();
 
     let startup = Startup::load();
@@ -129,6 +136,12 @@ fn main() -> eframe::Result<()> {
     let result = run_window(startup, Arc::clone(&shared), Arc::clone(&restart), launch);
     disk.finish();
     shutdown(&shared, threads);
+    #[cfg(feature = "updater")]
+    if result.is_ok()
+        && let Some(trial) = &trial
+    {
+        trial.passed();
+    }
     drop(instance);
     if restart.load(Ordering::Acquire) {
         let lang = Lang::from_i32(shared.config().1.language);
@@ -155,17 +168,47 @@ fn prepare(args: &cli::Args, cli_lang: Lang) -> Option<Prepared> {
         log::warn(&format!("kapatma sinyalleri izlenemiyor: {e}"));
     }
     let lang = preflight::configured_lang(config::config_path().as_deref(), cli_lang);
-    let instance = preflight::run(args, x11_retry(), strings(lang))
+    let retried = x11_retry();
+    let instance = preflight::run(args, retried, strings(lang))
         .unwrap_or_else(|refusal| preflight::refuse(refusal));
     if exit_request.requested() {
         log::info("başlatma sırasında kapatma istendi");
         log::flush();
         return None;
     }
+    let exe = std::env::current_exe();
+    #[cfg(feature = "updater")]
+    let trial = match begin_trial(&exe, args, instance.is_some() && !retried) {
+        update::Verdict::Settled => None,
+        update::Verdict::OnTrial(trial) => Some(trial),
+        update::Verdict::WentBack => {
+            drop(instance);
+            start_previous(exe, strings(lang));
+            log::flush();
+            return None;
+        }
+    };
     Some(Prepared {
         exit_request,
         instance,
+        exe,
+        #[cfg(feature = "updater")]
+        trial,
     })
+}
+
+/// Runs only after the instance lock, so `--version` and a refused second copy never get here.
+#[cfg(feature = "updater")]
+fn begin_trial(exe: &std::io::Result<PathBuf>, args: &cli::Args, counted: bool) -> update::Verdict {
+    let Ok(exe) = exe else {
+        return update::Verdict::Settled;
+    };
+    let launch = update::Launch {
+        counted,
+        just_installed: args.updated_from.is_some(),
+        rolled_back: args.rolled_back,
+    };
+    update::begin_trial(exe, launch)
 }
 
 #[cfg(target_os = "linux")]
@@ -273,10 +316,6 @@ fn run_window(
                 log::warn("güncelleme geri alındıktan sonra önceki sürüm açıldı");
                 app.report_rollback();
             }
-            #[cfg(feature = "updater")]
-            if !launch.rolled_back {
-                update::forget_backup_later();
-            }
             if let Some(report) = &launch.previous_crash {
                 app.report_crash(report);
             }
@@ -362,13 +401,26 @@ fn relaunch(exe: std::io::Result<PathBuf>, s: &Strings) {
         }
     };
     let new_args = [UPDATED_FROM, env!("CARGO_PKG_VERSION")];
-    match update::relaunch(&exe, &new_args, &[ROLLED_BACK]) {
+    let outcome = update::relaunch(&exe, &new_args, &[ROLLED_BACK]);
+    report_relaunch(outcome, &exe, s);
+}
+
+#[cfg(feature = "updater")]
+fn start_previous(exe: std::io::Result<PathBuf>, s: &Strings) {
+    if let Ok(exe) = exe {
+        report_relaunch(update::start_previous(&exe, &[ROLLED_BACK]), &exe, s);
+    }
+}
+
+#[cfg(feature = "updater")]
+fn report_relaunch(outcome: update::Relaunch, exe: &Path, s: &Strings) {
+    match outcome {
         update::Relaunch::Started | update::Relaunch::RolledBack => {}
         update::Relaunch::RestoredOnly => {
             platform::alert(s.relaunch_failed_title, s.relaunch_restored_body);
         }
         update::Relaunch::Broken => {
-            let backup = update::backup_path(&exe).display().to_string();
+            let backup = update::backup_path(exe).display().to_string();
             let exe = exe.display().to_string();
             let body = fill(
                 s.relaunch_broken_body,

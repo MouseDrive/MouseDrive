@@ -173,7 +173,6 @@ pub struct App {
 }
 
 impl App {
-    #[cfg_attr(not(feature = "updater"), allow(unused_mut))]
     pub fn new(
         startup: Startup,
         shared: Arc<Shared>,
@@ -191,9 +190,9 @@ impl App {
         let s = strings(Lang::from_i32(config.language));
         let mut notices = Notices::default();
         startup_notices.into_iter().for_each(|n| notices.push(n));
-        let mut session = Session::new(config, shared.config_epoch(), on_disk);
         #[cfg(feature = "updater")]
-        let updater = UpdaterUi::new(session.config_mut());
+        let updater = UpdaterUi::new(&config);
+        let session = Session::new(config, shared.config_epoch(), on_disk);
         let profiles = ProfilesUi::new(store, Arc::clone(&disk), s, &mut notices);
         let device_generation = input::device_generation();
         Self {
@@ -281,6 +280,8 @@ impl App {
         self.loop_stalled = self.loop_watch.stalled(self.snap.tick, interval_ms, now_ms);
         self.setup.pull(&self.shared);
         self.session.sync_in(&*self.shared);
+        #[cfg(feature = "updater")]
+        self.updater.poll(self.session.config_mut());
         self.pull_devices();
         self.brake.tick(&self.snap, now_ms);
         if self.tab == Tab::Monitor {

@@ -71,6 +71,27 @@ fn validate_resets_non_finite_values_to_defaults() {
 }
 
 #[test]
+fn update_notes_are_saved_and_invalid_ones_are_dropped() {
+    let config = Config {
+        last_failed_check: 1_700_000_000,
+        available_version: "v0.8.0".to_string(),
+        ..Config::default()
+    };
+    assert_eq!(round_trip(&config), config);
+
+    let mut broken = Config {
+        last_failed_check: -1,
+        available_version: "8".repeat(33),
+        ..Config::default()
+    };
+    assert_eq!(
+        broken.validate(),
+        ["last_failed_check", "available_version"]
+    );
+    assert_eq!(broken, Config::default());
+}
+
+#[test]
 fn validate_leaves_a_valid_config_unchanged() {
     let mut config = Config::default();
     assert!(config.validate().is_empty());

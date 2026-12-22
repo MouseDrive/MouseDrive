@@ -323,6 +323,10 @@ pub fn backup_path(exe: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+pub(super) fn has_backup(exe: &Path) -> bool {
+    fs::symlink_metadata(backup_path(exe)).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
 fn remove_stale(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -434,15 +438,40 @@ pub fn restore_backup(exe: &Path) -> io::Result<()> {
     rename_with_retry(&backup_path(exe), exe)
 }
 
-pub(super) fn forget_backup(exe: &Path, generation: u64) {
+/// Puts the backup in the place of the running program, or leaves both where they are.
+#[cfg(unix)]
+pub(super) fn swap_back(exe: &Path) -> io::Result<()> {
+    restore_backup(exe)
+}
+
+/// Puts the backup in the place of the running program, or leaves both where they are.
+#[cfg(windows)]
+pub(super) fn swap_back(exe: &Path) -> io::Result<()> {
+    // Windows can rename a running program but not replace it.
+    let rejected = exe.with_file_name(unique_name(STAGE_PREFIX, EXE_SUFFIX));
+    rename_with_retry(exe, &rejected)?;
+    rename_with_retry(&backup_path(exe), exe).inspect_err(|_| {
+        if let Err(undo) = rename_with_retry(&rejected, exe) {
+            log::error(&format!(
+                "çalışan program {} adıyla kaldı: {undo}",
+                rejected.display()
+            ));
+        }
+    })
+}
+
+/// Returns false when an update in this session has made a new backup, which stays.
+pub(super) fn forget_backup(exe: &Path, generation: u64) -> bool {
     let current = BACKUP_GENERATION
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if *current == generation {
+    let ours = *current == generation;
+    if ours {
         remove_backup(exe);
     } else {
         log::info("önceki sürümün yedeği bu oturumda yenilendi; silinmedi");
     }
+    ours
 }
 
 fn remove_backup(exe: &Path) {

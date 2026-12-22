@@ -130,3 +130,76 @@ fn extract_exe_rejects_path_traversal_and_invalid_archives() {
         Err(UpdateError::Archive(_))
     ));
 }
+
+fn release(version: &str, installable: bool) -> ReleaseInfo {
+    let url = |name: &str| installable.then(|| format!("https://example.test/{name}"));
+    ReleaseInfo {
+        version: version.to_string(),
+        html_url: format!("https://example.test/{version}"),
+        zip_url: url("windows.zip"),
+        sums_url: url(SUMS_NAME),
+        zip_name: "windows.zip".to_string(),
+    }
+}
+
+#[test]
+fn only_a_valid_higher_version_is_newer() {
+    assert!(is_newer("v999.0.0"));
+    for version in ["", "v0.0.1", "999", "newest", env!("CARGO_PKG_VERSION")] {
+        assert!(!is_newer(version), "{version:?}");
+    }
+}
+
+#[test]
+fn an_install_uses_the_release_it_has_just_read() {
+    let latest = release("v999.0.1", true);
+    let mut installed = None;
+    let status = install_latest(Ok(UpdateStatus::Available(latest.clone())), |info| {
+        installed = Some(info.clone());
+        Ok(())
+    });
+    assert_eq!(status, UpdateStatus::ReadyToRestart);
+    assert_eq!(installed, Some(latest));
+}
+
+#[test]
+fn nothing_is_installed_without_a_newer_release_for_this_system() {
+    let no_build = UpdateStatus::Available(release("v999.0.1", false));
+    for latest in [UpdateStatus::UpToDate, no_build] {
+        let status = install_latest(Ok(latest.clone()), |_| panic!("installed"));
+        assert_eq!(status, latest);
+    }
+
+    let offline = UpdateError::Network {
+        url: String::new(),
+        detail: String::new(),
+    };
+    let status = install_latest(Err(offline), |_| panic!("installed"));
+    let expected = UpdateStatus::UpdateFailed {
+        page: RELEASES_PAGE.to_string(),
+        reason: FailReason::Network,
+    };
+    assert_eq!(status, expected);
+}
+
+#[test]
+fn a_failed_install_links_to_the_release_it_tried() {
+    let latest = UpdateStatus::Available(release("v999.0.1", true));
+    let status = install_latest(Ok(latest), |_| Err(UpdateError::Closed));
+    let expected = UpdateStatus::UpdateFailed {
+        page: "https://example.test/v999.0.1".to_string(),
+        reason: FailReason::Other,
+    };
+    assert_eq!(status, expected);
+}
+
+#[test]
+fn a_late_check_does_not_replace_the_state_of_an_install() {
+    let status = Mutex::new(UpdateStatus::Checking);
+    finish(&status, &UpdateStatus::Checking, UpdateStatus::UpToDate);
+    assert_eq!(*status.lock().unwrap(), UpdateStatus::UpToDate);
+
+    *status.lock().unwrap() = UpdateStatus::Updating;
+    finish(&status, &UpdateStatus::Checking, UpdateStatus::Failed);
+    assert_eq!(*status.lock().unwrap(), UpdateStatus::Updating);
+}

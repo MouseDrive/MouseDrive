@@ -1,5 +1,8 @@
 #![deny(unsafe_code)]
 
+#[cfg(test)]
+mod tests;
+
 use eframe::egui::{Button, OpenUrl, Response, RichText, Ui};
 use mousedrive::config::Config;
 
@@ -8,29 +11,55 @@ use super::rows::check_row;
 use super::theme::text_on;
 use super::widgets::Cx;
 use crate::lang::Strings;
-use crate::update::{FailReason, Manual, ReleaseInfo, UpdateChecker, UpdateStatus, unix_now};
+use crate::update::{
+    FailReason, Manual, RELEASES_PAGE, UpdateChecker, UpdateStatus, is_newer, unix_now,
+};
 
-pub const CHECK_INTERVAL_S: i64 = 86_400;
+const CHECK_INTERVAL_S: i64 = 86_400;
+const RETRY_INTERVAL_S: i64 = 3_600;
 
 pub struct UpdaterUi {
     checker: UpdateChecker,
+    /// GitHub was asked and the answer is not in the settings yet.
+    unrecorded: bool,
     restart_held: bool,
     restart_asked: bool,
 }
 
+struct Offer {
+    version: String,
+    page: String,
+    manual: Option<Manual>,
+}
+
 impl UpdaterUi {
-    pub fn new(cfg: &mut Config) -> Self {
-        let updater = Self {
+    pub fn new(cfg: &Config) -> Self {
+        let mut updater = Self {
             checker: UpdateChecker::new(),
+            unrecorded: false,
             restart_held: false,
             restart_asked: false,
         };
-        let now = unix_now();
-        if due(cfg.auto_check_updates, cfg.last_update_check, now) {
-            cfg.last_update_check = now;
-            updater.checker.spawn_check();
+        if due(cfg, unix_now()) {
+            updater.check();
         }
         updater
+    }
+
+    fn check(&mut self) {
+        self.unrecorded = true;
+        self.checker.spawn_check();
+    }
+
+    pub fn poll(&mut self, cfg: &mut Config) {
+        if !self.unrecorded {
+            return;
+        }
+        let status = self.checker.status();
+        if !in_progress(&status) {
+            self.unrecorded = false;
+            record(cfg, &status, unix_now());
+        }
     }
 
     pub fn restart_due(&self) -> bool {
@@ -46,10 +75,7 @@ impl UpdaterUi {
     }
 
     pub fn busy(&self) -> bool {
-        matches!(
-            self.checker.status(),
-            UpdateStatus::Checking | UpdateStatus::Updating
-        )
+        self.unrecorded || in_progress(&self.checker.status())
     }
 
     pub fn installing(&self) -> bool {
@@ -59,9 +85,21 @@ impl UpdaterUi {
     pub fn button(&mut self, ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
         match self.checker.status() {
             UpdateStatus::Available(info) if info.version != cfg.skipped_version => {
-                self.offer(ui, cx, &info);
-                if ui.small_button(cx.s.upd_skip).clicked() {
-                    cfg.skipped_version = info.version;
+                let offer = Offer {
+                    manual: self.checker.manual(&info),
+                    version: info.version,
+                    page: info.html_url,
+                };
+                self.offer(ui, cx, cfg, offer);
+            }
+            UpdateStatus::Idle | UpdateStatus::Checking | UpdateStatus::Failed => {
+                if let Some(version) = remembered_version(cfg) {
+                    let offer = Offer {
+                        manual: self.checker.local_block(),
+                        version: version.to_string(),
+                        page: RELEASES_PAGE.to_string(),
+                    };
+                    self.offer(ui, cx, cfg, offer);
                 }
             }
             UpdateStatus::Updating => {
@@ -78,36 +116,40 @@ impl UpdaterUi {
             UpdateStatus::ReadyToRestart => {
                 ui.label(cx.s.upd_restarting);
             }
-            UpdateStatus::UpdateFailed(info, reason) => {
+            UpdateStatus::UpdateFailed { page, reason } => {
                 let text = format!("{}: {}", cx.s.upd_update_failed, fail_text(reason, cx.s));
                 ui.colored_label(ui.visuals().error_fg_color, text)
                     .on_hover_text(fail_tip(reason, cx.s));
-                ui.hyperlink_to(cx.s.upd_download, info.html_url);
+                ui.hyperlink_to(cx.s.upd_download, page);
             }
-            _ => {}
+            UpdateStatus::Available(_) | UpdateStatus::UpToDate => {}
         }
     }
 
-    fn offer(&self, ui: &mut Ui, cx: &Cx, info: &ReleaseInfo) {
-        match self.checker.manual(info) {
+    fn offer(&mut self, ui: &mut Ui, cx: &Cx, cfg: &mut Config, offer: Offer) {
+        match offer.manual {
             None => {
-                let label = format!("⬆ {} {}", cx.s.upd_update_btn, info.version);
+                let label = format!("⬆ {} {}", cx.s.upd_update_btn, offer.version);
                 let button = accent_button(ui, cx, &label).on_hover_text(cx.s.upd_update_tip);
                 if button.clicked() {
-                    self.checker.spawn_update(info.clone());
+                    self.unrecorded = true;
+                    self.checker.spawn_update();
                 }
             }
             Some(manual) => {
-                let label = format!("⬆ {} {}", cx.s.upd_available, info.version);
+                let label = format!("⬆ {} {}", cx.s.upd_available, offer.version);
                 let tip = format!("{}. {}", manual_text(manual, cx.s), cx.s.upd_manual_tip);
                 if accent_button(ui, cx, &label).on_hover_text(tip).clicked() {
-                    ui.ctx().open_url(OpenUrl::new_tab(info.html_url.clone()));
+                    ui.ctx().open_url(OpenUrl::new_tab(offer.page));
                 }
             }
         }
+        if ui.small_button(cx.s.upd_skip).clicked() {
+            cfg.skipped_version = offer.version;
+        }
     }
 
-    pub fn section(&self, ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
+    pub fn section(&mut self, ui: &mut Ui, cx: &Cx, cfg: &mut Config) {
         let default = Config::default().auto_check_updates;
         let label = (cx.s.upd_auto_check, cx.s.upd_auto_check);
         check_row(ui, cx, label, &mut cfg.auto_check_updates, default);
@@ -118,8 +160,7 @@ impl UpdaterUi {
                 .add_enabled(can_check, Button::new(cx.s.upd_check_now))
                 .clicked()
             {
-                cfg.last_update_check = unix_now();
-                self.checker.spawn_check();
+                self.check();
             }
             let manual = match &status {
                 UpdateStatus::Available(info) => self.checker.manual(info),
@@ -138,8 +179,35 @@ fn accent_button(ui: &mut Ui, cx: &Cx, label: &str) -> Response {
     ui.add(Button::new(text).fill(bg))
 }
 
-pub fn due(enabled: bool, last: i64, now: i64) -> bool {
-    enabled && (now < last || now - last >= CHECK_INTERVAL_S)
+fn in_progress(status: &UpdateStatus) -> bool {
+    matches!(status, UpdateStatus::Checking | UpdateStatus::Updating)
+}
+
+fn due(cfg: &Config, now: i64) -> bool {
+    let passed = |since: i64, wait: i64| now < since || now - since >= wait;
+    cfg.auto_check_updates
+        && passed(cfg.last_update_check, CHECK_INTERVAL_S)
+        && passed(cfg.last_failed_check, RETRY_INTERVAL_S)
+}
+
+fn record(cfg: &mut Config, status: &UpdateStatus, now: i64) {
+    match status {
+        UpdateStatus::Available(info) => cfg.available_version.clone_from(&info.version),
+        UpdateStatus::UpToDate => cfg.available_version.clear(),
+        UpdateStatus::Failed => {
+            cfg.last_failed_check = now;
+            return;
+        }
+        _ => return,
+    }
+    cfg.last_update_check = now;
+    cfg.last_failed_check = 0;
+}
+
+/// What an earlier check found. It only names the update; installing asks GitHub again.
+fn remembered_version(cfg: &Config) -> Option<&str> {
+    let version = cfg.available_version.as_str();
+    (is_newer(version) && version != cfg.skipped_version).then_some(version)
 }
 
 pub fn status_text(status: &UpdateStatus, manual: Option<Manual>, s: &Strings) -> Option<String> {
@@ -157,7 +225,7 @@ pub fn status_text(status: &UpdateStatus, manual: Option<Manual>, s: &Strings) -
         }
         UpdateStatus::Updating => s.upd_updating,
         UpdateStatus::ReadyToRestart => s.upd_installed,
-        UpdateStatus::UpdateFailed(_, reason) => {
+        UpdateStatus::UpdateFailed { reason, .. } => {
             return Some(format!(
                 "{}: {}",
                 s.upd_update_failed,

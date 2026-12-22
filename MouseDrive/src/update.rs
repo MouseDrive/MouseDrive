@@ -6,6 +6,7 @@ mod net;
 mod relaunch;
 #[cfg(test)]
 mod tests;
+mod trial;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,8 +16,10 @@ use mousedrive::log;
 
 pub use self::error::{FailReason, UpdateError};
 pub use self::install::{Manual, backup_path};
-pub use self::relaunch::{Relaunch, forget_backup_later, relaunch};
+pub use self::relaunch::{Relaunch, relaunch, start_previous};
+pub use self::trial::{Launch, Trial, Verdict, begin as begin_trial};
 
+pub const RELEASES_PAGE: &str = "https://github.com/MouseDrive/MouseDrive/releases/latest";
 const RELEASES_API: &str = "https://api.github.com/repos/MouseDrive/MouseDrive/releases/latest";
 const MAX_ZIP_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_SUMS_BYTES: u64 = 64 * 1024;
@@ -65,7 +68,7 @@ pub enum UpdateStatus {
     Available(ReleaseInfo),
     Updating,
     ReadyToRestart,
-    UpdateFailed(ReleaseInfo, FailReason),
+    UpdateFailed { page: String, reason: FailReason },
 }
 
 pub struct UpdateChecker {
@@ -121,6 +124,10 @@ impl UpdateChecker {
         manual_reason(self.local_block, info)
     }
 
+    pub fn local_block(&self) -> Option<Manual> {
+        self.local_block
+    }
+
     pub fn spawn_check(&self) {
         if let Ok(mut s) = self.status.lock() {
             if matches!(
@@ -134,16 +141,23 @@ impl UpdateChecker {
             return;
         }
 
-        spawn_worker("update-check", &self.status, UpdateStatus::Failed, || {
-            check_latest().unwrap_or_else(|e| {
-                log::warn(&format!("güncelleme denetlenemedi: {e}"));
-                UpdateStatus::Failed
-            })
-        });
+        spawn_worker(
+            "update-check",
+            &self.status,
+            UpdateStatus::Checking,
+            UpdateStatus::Failed,
+            || {
+                check_latest().unwrap_or_else(|e| {
+                    log::warn(&format!("güncelleme denetlenemedi: {e}"));
+                    UpdateStatus::Failed
+                })
+            },
+        );
     }
 
-    pub fn spawn_update(&self, info: ReleaseInfo) {
-        if let Some(manual) = self.manual(&info) {
+    /// Reads the release again before it installs anything, whatever the button was drawn from.
+    pub fn spawn_update(&self) {
+        if let Some(manual) = self.local_block {
             log::warn(&format!(
                 "otomatik kurulum yapılmadı; bu kurulum elle güncellenmeli ({})",
                 manual.label()
@@ -161,42 +175,76 @@ impl UpdateChecker {
 
         let gate = self.gate.clone();
         let exe = self.exe.clone();
-        let failed = UpdateStatus::UpdateFailed(info.clone(), FailReason::Other);
-        spawn_worker("update-install", &self.status, failed, move || {
-            log::info(&format!("güncelleme kuruluyor: {}", info.version));
-            match run_update(&info, exe.as_deref(), &gate) {
-                Ok(()) => {
-                    log::info(&format!("güncelleme kuruldu: {}", info.version));
-                    UpdateStatus::ReadyToRestart
-                }
-                Err(e) => {
-                    log::error(&format!("güncelleme kurulamadı ({}): {e}", info.version));
-                    let reason = e.reason();
-                    UpdateStatus::UpdateFailed(info, reason)
-                }
-            }
-        });
+        let failed = UpdateStatus::UpdateFailed {
+            page: RELEASES_PAGE.to_string(),
+            reason: FailReason::Other,
+        };
+        let install = move |info: &ReleaseInfo| run_update(info, exe.as_deref(), &gate);
+        spawn_worker(
+            "update-install",
+            &self.status,
+            UpdateStatus::Updating,
+            failed,
+            move || install_latest(check_latest(), install),
+        );
     }
 }
 
 fn spawn_worker(
     name: &str,
     status: &Arc<Mutex<UpdateStatus>>,
+    running: UpdateStatus,
     on_spawn_error: UpdateStatus,
     job: impl FnOnce() -> UpdateStatus + Send + 'static,
 ) {
     let shared = Arc::clone(status);
+    let own = running.clone();
     let spawned = std::thread::Builder::new()
         .name(name.into())
-        .spawn(move || set_status(&shared, job()));
+        .spawn(move || finish(&shared, &own, job()));
     if let Err(e) = spawned {
         log::error(&format!("{name} thread'i başlatılamadı: {e}"));
-        set_status(status, on_spawn_error);
+        finish(status, &running, on_spawn_error);
     }
 }
 
-fn set_status(status: &Mutex<UpdateStatus>, value: UpdateStatus) {
-    *status.lock().unwrap_or_else(PoisonError::into_inner) = value;
+/// Drops the result of a check when an install has started in the meantime.
+fn finish(status: &Mutex<UpdateStatus>, running: &UpdateStatus, value: UpdateStatus) {
+    let mut current = status.lock().unwrap_or_else(PoisonError::into_inner);
+    if *current == *running {
+        *current = value;
+    }
+}
+
+fn install_latest(
+    latest: Result<UpdateStatus, UpdateError>,
+    install: impl FnOnce(&ReleaseInfo) -> Result<(), UpdateError>,
+) -> UpdateStatus {
+    let info = match latest {
+        Ok(UpdateStatus::Available(info)) if info.auto_installable() => info,
+        Ok(other) => return other,
+        Err(e) => {
+            log::error(&format!("kurulacak sürümün bilgisi alınamadı: {e}"));
+            return UpdateStatus::UpdateFailed {
+                page: RELEASES_PAGE.to_string(),
+                reason: e.reason(),
+            };
+        }
+    };
+    log::info(&format!("güncelleme kuruluyor: {}", info.version));
+    match install(&info) {
+        Ok(()) => {
+            log::info(&format!("güncelleme kuruldu: {}", info.version));
+            UpdateStatus::ReadyToRestart
+        }
+        Err(e) => {
+            log::error(&format!("güncelleme kurulamadı ({}): {e}", info.version));
+            UpdateStatus::UpdateFailed {
+                page: info.html_url,
+                reason: e.reason(),
+            }
+        }
+    }
 }
 
 fn manual_reason(local: Option<Manual>, info: &ReleaseInfo) -> Option<Manual> {
@@ -375,6 +423,11 @@ pub fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
         return None;
     }
     Some((major, minor, patch))
+}
+
+pub fn is_newer(version: &str) -> bool {
+    let local = parse_version(env!("CARGO_PKG_VERSION"));
+    parse_version(version).is_some_and(|version| Some(version) > local)
 }
 
 pub fn unix_now() -> i64 {

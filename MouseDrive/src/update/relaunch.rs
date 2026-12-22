@@ -8,7 +8,6 @@ use mousedrive::{log, platform};
 use super::install;
 
 const ROLLBACK_WINDOW: Duration = Duration::from_secs(3);
-const BACKUP_KEEP: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Relaunch {
@@ -62,6 +61,10 @@ fn roll_back(exe: &Path, old_args: &[&str]) -> Relaunch {
         ));
         return Relaunch::Broken;
     }
+    start_previous(exe, old_args)
+}
+
+pub fn start_previous(exe: &Path, old_args: &[&str]) -> Relaunch {
     log::warn(&format!("önceki sürüm geri yüklendi: {}", exe.display()));
     match platform::spawn_reaped(platform::child_command(exe).args(old_args)) {
         Ok(pid) => {
@@ -72,28 +75,5 @@ fn roll_back(exe: &Path, old_args: &[&str]) -> Relaunch {
             log::error(&format!("önceki sürüm başlatılamadı: {e}"));
             Relaunch::RestoredOnly
         }
-    }
-}
-
-pub fn forget_backup_later() {
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => {
-            log::warn(&format!("önceki sürümün yedeği aranamadı: {e}"));
-            return;
-        }
-    };
-    if std::fs::symlink_metadata(install::backup_path(&exe)).is_err() {
-        return;
-    }
-    let generation = install::backup_generation();
-    let spawned = std::thread::Builder::new()
-        .name("update-cleanup".into())
-        .spawn(move || {
-            std::thread::sleep(BACKUP_KEEP);
-            install::forget_backup(&exe, generation);
-        });
-    if let Err(e) = spawned {
-        log::warn(&format!("yedek temizleme thread'i başlatılamadı: {e}"));
     }
 }

@@ -55,6 +55,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An update that crashes.** MouseDrive now keeps the previous version until
+  the new one has closed normally once or has run for five minutes. If two
+  starts in a row end before that, the next start brings the previous version
+  back and says so. Before, the previous version was deleted ten seconds after
+  the first start, so a later crash left no way back. Ending MouseDrive in the
+  task manager or a power cut in those five minutes also counts as a crash.
+- **Update check without a connection.** A failed check no longer uses up the
+  check of the day; MouseDrive can try again at a start an hour later. A new
+  version that was found is remembered, so its button is there right away at
+  the next start, also when you are offline.
 - **Waking from sleep.** The time the computer slept no longer counts as one very
   slow control tick, which caused a false slow-loop warning for a few seconds.
 

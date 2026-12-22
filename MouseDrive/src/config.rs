@@ -212,6 +212,8 @@ pub struct Config {
 
     pub auto_check_updates: bool,
     pub last_update_check: i64,
+    pub last_failed_check: i64,
+    pub available_version: String,
     pub skipped_version: String,
 
     pub mouse_dpi_scale: f64,
@@ -255,6 +257,8 @@ impl Default for Config {
 
             auto_check_updates: true,
             last_update_check: 0,
+            last_failed_check: 0,
+            available_version: String::new(),
             skipped_version: String::new(),
 
             mouse_dpi_scale: 1.0,
@@ -448,6 +452,14 @@ impl Config {
         if self.last_update_check < 0 {
             self.last_update_check = 0;
             out.push("last_update_check");
+        }
+        if self.last_failed_check < 0 {
+            self.last_failed_check = 0;
+            out.push("last_failed_check");
+        }
+        if self.available_version.len() > 32 {
+            self.available_version.clear();
+            out.push("available_version");
         }
         if self.skipped_version.len() > 32 {
             self.skipped_version.clear();
