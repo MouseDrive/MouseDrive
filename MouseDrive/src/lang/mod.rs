@@ -493,6 +493,7 @@ pub struct Strings {
     pub loop_rate: &'static str,
     pub tip_loop_rate: &'static str,
     pub loop_measured: &'static str,
+    pub loop_measured_paused: &'static str,
     pub vjoy_device: &'static str,
     pub tip_vjoy_device: &'static str,
     pub sec_mouse: &'static str,

@@ -488,8 +488,9 @@ const BASE: Strings = Strings {
 
     sec_output: "Output",
     loop_rate: "Control loop rate",
-    tip_loop_rate: "How often the output is written to the game while the mouse is still. Mouse movement and clicks are written without waiting. The keyboard is read at least this often. 250 Hz (4 ms) is recommended; faster uses more CPU.",
+    tip_loop_rate: "How often the output is written to the game while the mouse is still. Mouse movement and clicks are written without waiting. The keyboard is read at least this often. 250 Hz (4 ms) is recommended; faster uses more CPU. While paused, the loop runs at 62 Hz at most.",
     loop_measured: "measured {hz} Hz · p99 {p99} ms",
+    loop_measured_paused: "paused, the loop runs slowly: {hz} Hz · p99 {p99} ms",
     vjoy_device: "vJoy device",
     tip_vjoy_device: "vJoy device number to write to (1-16). Changing it reconnects.",
     sec_mouse: "Mouse",

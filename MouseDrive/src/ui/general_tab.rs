@@ -122,8 +122,13 @@ fn output(ui: &mut Ui, cx: &Cx, cfg: &mut Config, snap: &Snapshot) {
         d.thread_interval_ms,
     );
     let summary = &snap.loop_summary;
+    let paused = !snap.capture && snap.binding.is_none();
     let measured = fill(
-        s.loop_measured,
+        if paused {
+            s.loop_measured_paused
+        } else {
+            s.loop_measured
+        },
         &[
             ("hz", &cx.lang.num(summary.hz, 0)),
             ("p99", &cx.lang.num(summary.p99_ms, 2)),

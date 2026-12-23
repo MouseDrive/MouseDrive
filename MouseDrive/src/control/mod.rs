@@ -4,6 +4,8 @@ mod engine;
 pub mod guard;
 mod io;
 #[cfg(test)]
+mod pause_tests;
+#[cfg(test)]
 mod setting_change_tests;
 
 use std::collections::VecDeque;

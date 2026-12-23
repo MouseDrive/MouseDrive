@@ -22,7 +22,7 @@ pub(crate) use win::InputSignal;
 pub use win::{
     CursorLock, TimerResolution as ProcessGuard, alert, child_command, environment_summary,
     foreground_window, foreground_window_id, raise_current_thread_priority, setup_process,
-    window_exists,
+    window_covered, window_exists,
 };
 
 pub const APP_ID: &str = "io.github.MouseDrive.MouseDrive";

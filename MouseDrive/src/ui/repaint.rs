@@ -12,6 +12,7 @@ use mousedrive::status::{AppStatus, Connection, SessionState};
 pub(super) const FAST: Duration = Duration::from_millis(16);
 const IDLE: Duration = Duration::from_millis(150);
 const BACKGROUND: Duration = Duration::from_millis(250);
+const COVERED: Duration = Duration::from_secs(1);
 const HOLD_MS: f64 = 300.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,14 +70,22 @@ impl Shown {
 pub(super) struct Load {
     pub focused: bool,
     pub busy: bool,
+    /// Other windows hide this one completely.
+    pub covered: bool,
     pub animating: bool,
 }
 
 fn repaint_after(load: Load) -> Duration {
-    match (load.busy, load.focused, load.animating) {
-        (true, _, _) | (false, true, true) => FAST,
-        (false, true, false) => IDLE,
-        (false, false, _) => BACKGROUND,
+    match load {
+        Load { busy: true, .. } => FAST,
+        Load {
+            focused: true,
+            animating: true,
+            ..
+        } => FAST,
+        Load { focused: true, .. } => IDLE,
+        Load { covered: true, .. } => COVERED,
+        _ => BACKGROUND,
     }
 }
 
@@ -99,5 +108,55 @@ impl RepaintPlan {
             animating: load.animating || recent,
             ..load
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HIDDEN: Load = Load {
+        focused: false,
+        busy: false,
+        covered: true,
+        animating: false,
+    };
+
+    #[test]
+    fn only_a_covered_window_without_focus_or_work_rests() {
+        assert_eq!(repaint_after(HIDDEN), COVERED);
+        let animating = true;
+        assert_eq!(
+            repaint_after(Load {
+                animating,
+                ..HIDDEN
+            }),
+            COVERED
+        );
+        let covered = false;
+        assert_eq!(repaint_after(Load { covered, ..HIDDEN }), BACKGROUND);
+        let busy = true;
+        assert_eq!(repaint_after(Load { busy, ..HIDDEN }), FAST);
+        let focused = true;
+        assert_eq!(repaint_after(Load { focused, ..HIDDEN }), IDLE);
+    }
+
+    #[test]
+    fn a_change_does_not_wake_a_covered_window() {
+        let mut plan = RepaintPlan::default();
+        let snap = Snapshot::default();
+        assert_eq!(plan.next(Shown::of(&snap), 0.0, HIDDEN), COVERED);
+        let moved = Snapshot {
+            counts_total: 1,
+            ..snap
+        };
+        assert_eq!(plan.next(Shown::of(&moved), 10.0, HIDDEN), COVERED);
+        let focused = true;
+        let front = Load { focused, ..HIDDEN };
+        assert_eq!(plan.next(Shown::of(&moved), 20.0, front), FAST);
+        assert_eq!(
+            plan.next(Shown::of(&moved), 20.0 + 2.0 * HOLD_MS, front),
+            IDLE
+        );
     }
 }

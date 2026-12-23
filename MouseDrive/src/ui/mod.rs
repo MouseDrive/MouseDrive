@@ -4,6 +4,8 @@ mod bind_helper;
 mod brake_tab;
 mod calibration;
 mod closing;
+#[cfg(windows)]
+mod cover;
 mod dashboard;
 mod diag;
 mod editing;
@@ -170,6 +172,8 @@ pub struct App {
     exit_request: Arc<ExitRequest>,
     pacer: FramePacer,
     repaint: RepaintPlan,
+    #[cfg(windows)]
+    cover: cover::CoverWatch,
     loop_watch: LoopWatch,
     loop_stalled: bool,
 }
@@ -228,9 +232,17 @@ impl App {
             exit_request,
             pacer: FramePacer::default(),
             repaint: RepaintPlan::default(),
+            #[cfg(windows)]
+            cover: cover::CoverWatch::default(),
             loop_watch: LoopWatch::default(),
             loop_stalled: false,
         }
+    }
+
+    /// Lets the window rest while other windows hide it.
+    #[cfg(windows)]
+    pub fn watch_cover(&mut self, window: &impl raw_window_handle::HasWindowHandle) {
+        self.cover = cover::CoverWatch::new(window);
     }
 
     pub fn limit_frame_rate(&mut self) {
@@ -783,9 +795,16 @@ impl App {
     }
 
     fn schedule_repaint(&mut self, ctx: &Context, now_ms: f64) {
+        let focused = ctx.input(|i| i.viewport().focused).unwrap_or(true);
+        let busy = self.busy();
+        #[cfg(windows)]
+        let covered = !focused && !busy && self.cover.covered(ctx);
+        #[cfg(not(windows))]
+        let covered = false;
         let load = Load {
-            focused: ctx.input(|i| i.viewport().focused).unwrap_or(true),
-            busy: self.busy(),
+            focused,
+            busy,
+            covered,
             animating: self.animating(),
         };
         let after = self.repaint.next(Shown::of(&self.snap), now_ms, load);

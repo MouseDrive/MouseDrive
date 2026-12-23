@@ -25,6 +25,8 @@ const RESUME_SETTLE_MS: f64 = 1500.0;
 const CURSOR_LOCK_CHECK_MS: f64 = 50.0;
 /// A gap this long means that the computer slept, not that the loop is slow.
 const SLEEP_GAP_MS: f64 = 5000.0;
+/// Paused, the loop only watches for the start key and repeats neutral values.
+const PAUSED_INTERVAL_MS: f64 = 16.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbSide {
@@ -87,6 +89,8 @@ pub(crate) struct Engine {
     telemetry_dropped: u64,
     conn: ConnectionManager,
     published_setup_seq: u64,
+    /// The interval that the loop statistics belong to.
+    measured_interval_ms: f64,
     loop_stats: LoopStats,
     loop_summary: LoopSummary,
     latency: LatencyStats,
@@ -177,6 +181,7 @@ impl Engine {
             telemetry_dropped: 0,
             conn,
             published_setup_seq: 0,
+            measured_interval_ms: 0.0,
             loop_stats: LoopStats::new(LOOP_STATS_WINDOW),
             loop_summary: LoopSummary::default(),
             latency: LatencyStats::new(LOOP_STATS_WINDOW),
@@ -201,7 +206,17 @@ impl Engine {
     }
 
     pub(crate) fn interval_ms(&self) -> f64 {
-        f64::from(self.config.thread_interval_ms.clamp(1, 20))
+        let chosen_ms = f64::from(self.config.thread_interval_ms.clamp(1, 20));
+        if self.idle_while_paused() {
+            chosen_ms.max(PAUSED_INTERVAL_MS)
+        } else {
+            chosen_ms
+        }
+    }
+
+    /// Paused by the user, with no axis or key binding and no test pattern in progress.
+    fn idle_while_paused(&self) -> bool {
+        !self.capture && self.bind.is_none() && !self.keyboard_busy && !self.options.test_counter
     }
 
     pub(crate) fn record_wake_late(&mut self, late_ms: f64) {
@@ -220,6 +235,7 @@ impl Engine {
         commands: &Receiver<Command>,
     ) {
         let dt_ms = self.advance_clock(now_ms, io);
+        let was_idle = self.idle_while_paused();
         self.watch_priorities(io);
         self.pick_up_config(shared, io, now_ms);
         while let Ok(command) = commands.try_recv() {
@@ -230,7 +246,11 @@ impl Engine {
         self.update_cursor_lock(dt_ms, io);
         self.conn.poll(now_ms, io);
         self.publish_setup(shared);
-        let input = self.read_input(dt_ms, io);
+        let mut input = self.read_input(dt_ms, io);
+        if was_idle {
+            // The rest of the time since the last tick belongs to the pause.
+            input.dt_ms = dt_ms.min(self.interval_ms());
+        }
         self.apply_pending(shared, io, &input);
         #[cfg(windows)]
         {
@@ -241,6 +261,7 @@ impl Engine {
         }
         let frame = self.next_frame(input, dt_ms, io);
         self.conn.write(&frame, now_ms);
+        self.watch_interval();
         self.update_health(dt_ms, io);
         self.update_status(dt_ms, now_ms, io);
         self.push_telemetry(shared, now_ms, input, &frame);
@@ -278,13 +299,19 @@ impl Engine {
         self.seen_epoch = epoch;
         let (config, corrected) = validated(Config::clone(&published), &self.corrected_fields);
         self.corrected_fields = corrected;
-        if config.thread_interval_ms != self.config.thread_interval_ms {
-            self.reset_loop_stats();
-        }
         self.state
             .reseed_after_config_change(&self.config.tuning, &config.tuning);
         self.config = config;
         self.apply_side_effects(io, now_ms);
+    }
+
+    /// Statistics from another interval would look like a slow or an early loop.
+    fn watch_interval(&mut self) {
+        let interval_ms = self.interval_ms();
+        if interval_ms != self.measured_interval_ms {
+            self.measured_interval_ms = interval_ms;
+            self.reset_loop_stats();
+        }
     }
 
     fn reset_loop_stats(&mut self) {

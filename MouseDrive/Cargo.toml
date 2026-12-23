@@ -24,9 +24,11 @@ sha2 = { version = "0.11", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
 windows = { version = "0.101", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media",
     "Win32_Media_Audio",

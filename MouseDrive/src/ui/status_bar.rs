@@ -294,3 +294,31 @@ pub(super) fn chips(ui: &mut Ui, cx: &Cx, snap: &Snapshot, cfg: &Config) {
         chip(ui, &fill(cx.s.chip_mouse_hz, &[("hz", &hz)]), None);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neither_a_paused_loop_nor_a_resting_window_looks_stalled() {
+        // Loop interval while paused, and the time between two frames of the window.
+        for (interval_ms, frame_ms) in [(16.0, 16.0), (20.0, 16.0), (16.0, 250.0), (16.0, 1000.0)] {
+            let mut watch = LoopWatch::default();
+            for frame in 1..200 {
+                let now_ms = f64::from(frame) * frame_ms;
+                let tick = (now_ms / interval_ms) as u64;
+                // The window still knows only the interval from the settings.
+                assert!(!watch.stalled(tick, 4.0, now_ms));
+            }
+        }
+    }
+
+    #[test]
+    fn a_loop_that_stops_is_reported() {
+        let mut watch = LoopWatch::default();
+        assert!(!watch.stalled(7, 4.0, 0.0));
+        assert!(!watch.stalled(7, 4.0, STALL_MIN_MS));
+        assert!(watch.stalled(7, 4.0, STALL_MIN_MS + 1.0));
+        assert!(!watch.stalled(8, 4.0, STALL_MIN_MS + 2.0));
+    }
+}

@@ -306,6 +306,8 @@ fn run_window(
             if wayland {
                 app.limit_frame_rate();
             }
+            #[cfg(windows)]
+            app.watch_cover(cc);
             launch
                 .errors
                 .iter()

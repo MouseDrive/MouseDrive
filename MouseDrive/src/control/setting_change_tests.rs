@@ -30,8 +30,13 @@ impl OutputBackend for Device {
 }
 
 #[derive(Default)]
-struct FakeIo {
+pub(super) struct FakeIo {
     counts: i64,
+    /// The left mouse button is held down.
+    pub(super) left: bool,
+    /// The one key that is held down.
+    pub(super) key: Option<i32>,
+    pub(super) foreground: bool,
     written: Arc<Mutex<Vec<f64>>>,
 }
 
@@ -49,10 +54,10 @@ impl ControlIo for FakeIo {
         0
     }
     fn buttons(&self) -> (bool, bool) {
-        (false, false)
+        (self.left, false)
     }
     fn take_buttons(&mut self) -> (bool, bool) {
-        (false, false)
+        (self.left, false)
     }
     fn take_middle_click(&mut self) -> bool {
         false
@@ -75,14 +80,14 @@ impl ControlIo for FakeIo {
     fn request_register(&mut self) {}
     fn refresh_filter(&mut self) {}
     fn apply_input_settings(&mut self, _input_sink: bool, _device_path: &str) {}
-    fn key_down(&self, _vk: i32) -> bool {
-        false
+    fn key_down(&self, vk: i32) -> bool {
+        self.key == Some(vk)
     }
     fn buttons_swapped(&self) -> bool {
         false
     }
     fn app_foreground(&self) -> bool {
-        false
+        self.foreground
     }
     fn foreground_window(&self) -> Option<ForegroundWindow> {
         None
@@ -120,20 +125,24 @@ impl ControlIo for FakeIo {
     fn play(&mut self, _cue: Cue, _volume_pct: u8) {}
 }
 
-struct Rig {
-    engine: Engine,
-    io: FakeIo,
-    shared: Arc<Shared>,
+pub(super) struct Rig {
+    pub(super) engine: Engine,
+    pub(super) io: FakeIo,
+    pub(super) shared: Arc<Shared>,
     commands: Receiver<Command>,
-    now_ms: f64,
+    pub(super) now_ms: f64,
 }
 
 impl Rig {
     /// The wheel is held at 60% of its range.
-    fn new(config: &Config) -> Self {
+    pub(super) fn new(config: &Config) -> Self {
+        Self::with_options(config, Options::default())
+    }
+
+    pub(super) fn with_options(config: &Config, options: Options) -> Self {
         let (shared, commands) = Shared::new(config.clone());
         let mut rig = Self {
-            engine: Engine::new(config.clone(), 0, Options::default()),
+            engine: Engine::new(config.clone(), 0, options),
             io: FakeIo::default(),
             shared,
             commands,
@@ -145,11 +154,20 @@ impl Rig {
         rig
     }
 
-    fn tick(&mut self) -> f64 {
-        self.now_ms += TICK_MS;
+    pub(super) fn tick(&mut self) -> f64 {
+        self.tick_after(TICK_MS);
+        self.output()
+    }
+
+    pub(super) fn tick_after(&mut self, ms: f64) {
+        self.now_ms += ms;
         self.engine
             .tick(self.now_ms, &mut self.io, &self.shared, &self.commands);
-        self.shared.snapshot().frame.steering
+    }
+
+    /// The next tick when the engine itself asks for it.
+    pub(super) fn paced_tick(&mut self) {
+        self.tick_after(self.engine.interval_ms());
     }
 
     /// The largest step within `ticks`.

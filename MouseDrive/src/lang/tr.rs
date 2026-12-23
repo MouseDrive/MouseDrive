@@ -482,8 +482,9 @@ const BASE: Strings = Strings {
 
     sec_output: "Çıkış",
     loop_rate: "Kontrol döngüsü hızı",
-    tip_loop_rate: "Fare dururken çıkışın oyuna yazılma sıklığı. Fare hareketi ve tıklama beklemeden yazılır. Klavye en az bu sıklıkta okunur. 250 Hz (4 ms) önerilir; daha hızlısı daha çok CPU kullanır.",
+    tip_loop_rate: "Fare dururken çıkışın oyuna yazılma sıklığı. Fare hareketi ve tıklama beklemeden yazılır. Klavye en az bu sıklıkta okunur. 250 Hz (4 ms) önerilir; daha hızlısı daha çok CPU kullanır. Duraklatıldığında döngü en çok 62 Hz çalışır.",
     loop_measured: "ölçülen {hz} Hz · p99 {p99} ms",
+    loop_measured_paused: "duraklatıldı, döngü yavaş çalışıyor: {hz} Hz · p99 {p99} ms",
     vjoy_device: "vJoy cihazı",
     tip_vjoy_device: "Çıkışın yazılacağı vJoy cihaz numarası (1-16). Değiştirince yeniden bağlanır.",
     sec_mouse: "Fare",
