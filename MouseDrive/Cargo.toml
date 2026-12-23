@@ -129,7 +129,7 @@ assets = [
 "libasound.so.2()(64bit)" = "*"
 
 [profile.release]
-opt-level = 3
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = "debuginfo"
