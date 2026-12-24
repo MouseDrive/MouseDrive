@@ -74,6 +74,7 @@ fn started(
 }
 
 fn main() -> eframe::Result<()> {
+    log::start();
     let args = cli::parse(
         std::env::args_os()
             .skip(1)

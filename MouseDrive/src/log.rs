@@ -5,7 +5,7 @@ mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -47,6 +47,12 @@ enum Message {
 
 static QUEUE: OnceLock<Option<SyncSender<Message>>> = OnceLock::new();
 static DROPPED: AtomicU64 = AtomicU64::new(0);
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+/// Until this call every line is discarded, so that tests cannot write to the user's log.
+pub fn start() {
+    STARTED.store(true, Ordering::Relaxed);
+}
 
 pub fn line(text: &str) {
     info(text);
@@ -142,8 +148,7 @@ pub(crate) fn thread_label() -> String {
 }
 
 fn submit(level: Level, text: &str) {
-    // Unit tests must not write to the user's log.
-    if cfg!(test) {
+    if !STARTED.load(Ordering::Relaxed) {
         return;
     }
     let record = Record::now(level, text);
