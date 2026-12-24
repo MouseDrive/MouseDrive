@@ -304,6 +304,7 @@ fn run_window(
                 restart,
                 Arc::clone(&launch.exit_request),
             );
+            app.wake_on_movement(&cc.egui_ctx);
             if wayland {
                 app.limit_frame_rate();
             }

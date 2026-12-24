@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   45% less processor time and the whole program about 25% less (about 40% less
   while minimized). The *ok* counter in the diagnostics now rises more slowly,
   because it counts only the reports that were sent.
+- **Lower load while paused or covered.** While paused, the control loop runs
+  every 16 ms, or at your loop rate setting if that is slower, and it is back
+  at your setting from the first step after the start. A press of the capture
+  key shorter than 16 ms can be missed while paused. On Windows, a MouseDrive
+  window that another window hides completely is drawn once a second instead of
+  four times; it is up to date again within about a tenth of a second.
+- **Smaller program.** The Windows program is 6.4 MB instead of 9.0 MB. The two
+  emoji fonts in it are replaced by a small font with the symbols that the
+  interface uses, so emoji in a profile name now show as an empty box. Such
+  profiles keep working.
 - **Changing settings mid-corner.** A profile, A/B or steering setting change no
   longer makes a turned wheel jump. The output starts where it is and reaches
   the new settings within 100 ms, while mouse movement keeps its full effect.
@@ -55,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Late start of the gauges.** While nothing moves, the window in front is
+  redrawn only every 150 ms. The first movement now redraws it at once.
+  Before, the gauges could keep the old value for up to 150 ms, for example at
+  0% after the wheel was centred, unless the pointer moved over the window.
+  The vJoy output was not late.
 - **An update that crashes.** MouseDrive now keeps the previous version until
   the new one has closed normally once or has run for five minutes. If two
   starts in a row end before that, the next start brings the previous version
@@ -65,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check of the day; MouseDrive can try again at a start an hour later. A new
   version that was found is remembered, so its button is there right away at
   the next start, also when you are offline.
+- **Arrow in messages.** The arrow in the key conflict and moved mouse messages
+  was shown as an empty box.
 - **Waking from sleep.** The time the computer slept no longer counts as one very
   slow control tick, which caused a false slow-loop warning for a few seconds.
 

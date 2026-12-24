@@ -7,6 +7,7 @@ mod io;
 mod pause_tests;
 #[cfg(test)]
 mod setting_change_tests;
+mod view;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -29,6 +30,7 @@ use clock::LoopClock;
 pub use engine::AbSide;
 use engine::Engine;
 use io::ControlIo;
+use view::RestingView;
 
 /// Shortest time between two ticks that input starts, so that a mouse polling
 /// at several kHz cannot keep the loop running without a pause.
@@ -177,6 +179,7 @@ pub struct Shared {
     setup: Mutex<SetupInfo>,
     telemetry: Mutex<TelemetryRing>,
     gui_keyboard: AtomicU8,
+    view: RestingView,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -198,6 +201,7 @@ impl Shared {
             setup: Mutex::new(SetupInfo::default()),
             telemetry: Mutex::new(TelemetryRing::with_capacity(DEFAULT_CAPACITY)),
             gui_keyboard: AtomicU8::new(0),
+            view: RestingView::default(),
         };
         (Arc::new(shared), rx)
     }
@@ -254,6 +258,17 @@ impl Shared {
             Err(TryLockError::Poisoned(e)) => *e.into_inner() = snapshot,
             Err(TryLockError::WouldBlock) => {}
         }
+    }
+
+    /// Receives a wake-up when the output leaves what a resting window shows.
+    /// Only the first caller gets a receiver.
+    pub fn attach_window(&self) -> Option<Receiver<()>> {
+        self.view.attach()
+    }
+
+    /// The window rests and shows the snapshot of this tick, or draws by itself.
+    pub fn rest_window(&self, shown_tick: Option<u64>) {
+        self.view.rest(shown_tick);
     }
 
     pub fn setup_if_newer(&self, seen: u64) -> Option<SetupInfo> {

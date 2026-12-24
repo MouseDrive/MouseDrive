@@ -245,6 +245,18 @@ impl App {
         self.cover = cover::CoverWatch::new(window);
     }
 
+    /// Draws the first movement after a rest at once and not with the next slow frame.
+    pub fn wake_on_movement(&self, ctx: &Context) {
+        let Some(rings) = self.shared.attach_window() else {
+            return;
+        };
+        if let Err(e) = repaint::wake_on(rings, ctx.clone()) {
+            log::warn(&format!(
+                "wake thread'i başlatılamadı: {e}; duran direksiyonun ilk hareketi geç çizilebilir"
+            ));
+        }
+    }
+
     pub fn limit_frame_rate(&mut self) {
         self.pacer = FramePacer::new(repaint::FAST);
     }
@@ -809,6 +821,8 @@ impl App {
         };
         let after = self.repaint.next(Shown::of(&self.snap), now_ms, load);
         ctx.request_repaint_after(after);
+        self.shared
+            .rest_window(repaint::rests(after).then_some(self.snap.tick));
     }
 }
 

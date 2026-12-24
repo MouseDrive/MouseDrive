@@ -31,7 +31,7 @@ impl OutputBackend for Device {
 
 #[derive(Default)]
 pub(super) struct FakeIo {
-    counts: i64,
+    pub(super) counts: i64,
     /// The left mouse button is held down.
     pub(super) left: bool,
     /// The one key that is held down.

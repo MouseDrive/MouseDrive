@@ -16,6 +16,7 @@ use crate::telemetry::{Marker, Sample};
 use super::connection::ConnectionManager;
 use super::guard::{ButtonGuard, CHECK_INTERVAL_MS, DesktopWatch, async_pressed};
 use super::io::ControlIo;
+use super::view::Movement;
 use super::{Command, Options, Shared, Snapshot};
 
 const HEALTH_WINDOW_MS: f64 = 1000.0;
@@ -111,6 +112,7 @@ pub(crate) struct Engine {
     marker: Marker,
     corrected_fields: Vec<&'static str>,
     non_finite_logged: bool,
+    movement: Movement,
 }
 
 fn device_id(c: &Config) -> u32 {
@@ -202,6 +204,7 @@ impl Engine {
             marker: Marker::None,
             corrected_fields,
             non_finite_logged: false,
+            movement: Movement::default(),
         }
     }
 
@@ -266,6 +269,8 @@ impl Engine {
         self.update_status(dt_ms, now_ms, io);
         self.push_telemetry(shared, now_ms, input, &frame);
         shared.store_snapshot(self.snapshot(&frame, input, now_ms));
+        let moved_tick = self.movement.follow(&frame, self.tick_count);
+        shared.view.output_moved(moved_tick);
     }
 
     fn advance_clock(&mut self, now_ms: f64, io: &mut impl ControlIo) -> f64 {

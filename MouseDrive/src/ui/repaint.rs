@@ -1,7 +1,10 @@
 #![deny(unsafe_code)]
 
+use std::io;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
+use eframe::egui::Context;
 use mousedrive::bind::{BindPhase, BindTarget};
 use mousedrive::control::{AbSide, Snapshot};
 use mousedrive::input::DeviceFilter;
@@ -89,6 +92,20 @@ fn repaint_after(load: Load) -> Duration {
     }
 }
 
+/// The slow pace of a window in front, which the first movement has to interrupt.
+/// Behind other windows the slow pace is there to leave the processor to the game.
+pub(super) fn rests(after: Duration) -> bool {
+    after == IDLE
+}
+
+/// Repaints from a thread of its own, because the control loop must not wait for the window.
+pub(super) fn wake_on(rings: Receiver<()>, ctx: Context) -> io::Result<()> {
+    std::thread::Builder::new()
+        .name("wake".into())
+        .spawn(move || rings.iter().for_each(|()| ctx.request_repaint()))
+        .map(drop)
+}
+
 #[derive(Debug, Default)]
 pub(super) struct RepaintPlan {
     shown: Option<Shown>,
@@ -113,6 +130,10 @@ impl RepaintPlan {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::{channel, sync_channel};
+
+    use eframe::egui::RawInput;
+
     use super::*;
 
     const HIDDEN: Load = Load {
@@ -158,5 +179,45 @@ mod tests {
             plan.next(Shown::of(&moved), 20.0 + 2.0 * HOLD_MS, front),
             IDLE
         );
+    }
+
+    #[test]
+    fn only_a_still_window_in_front_waits_for_movement() {
+        let mut plan = RepaintPlan::default();
+        let shown = Shown::of(&Snapshot::default());
+        let front = Load {
+            focused: true,
+            ..Load::default()
+        };
+        assert!(!rests(plan.next(shown, 0.0, front)), "just changed");
+        assert!(rests(plan.next(shown, 2.0 * HOLD_MS, front)));
+        assert!(!rests(plan.next(shown, 2.0 * HOLD_MS, HIDDEN)));
+        assert!(!rests(plan.next(shown, 2.0 * HOLD_MS, Load::default())));
+    }
+
+    #[test]
+    fn a_wake_up_ends_each_rest_at_once() {
+        const PATIENCE: Duration = Duration::from_secs(10);
+        let ctx = Context::default();
+        let (asked, requests) = channel();
+        ctx.set_request_repaint_callback(move |info| {
+            let _ = asked.send(info.delay);
+        });
+        let (bell, rings) = sync_channel(1);
+        wake_on(rings, ctx.clone()).expect("the thread starts");
+        for _ in 0..2 {
+            // egui asks for a few frames of its own at the start and after each wake-up.
+            loop {
+                let mut frame = ctx.run_ui(RawInput::default(), |_| {});
+                frame.textures_delta.clear();
+                if requests.try_iter().count() == 0 {
+                    break;
+                }
+            }
+            ctx.request_repaint_after(IDLE);
+            assert_eq!(requests.recv_timeout(PATIENCE), Ok(IDLE));
+            bell.send(()).expect("the thread listens");
+            assert_eq!(requests.recv_timeout(PATIENCE), Ok(Duration::ZERO));
+        }
     }
 }
