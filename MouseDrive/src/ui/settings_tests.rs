@@ -1,6 +1,8 @@
 //! The setting rows as a user handles them, and every settings page in both languages.
 use eframe::egui::accesskit::{Node, Role as NodeRole};
-use eframe::egui::{Event, FullOutput, MouseWheelUnit, PointerButton, Pos2, Shape, TouchPhase};
+use eframe::egui::{
+    Event, FontFamily, FullOutput, Galley, MouseWheelUnit, PointerButton, Pos2, Shape, TouchPhase,
+};
 use eframe::egui::{MouseWheelSource, Rect, Vec2, vec2};
 
 use mousedrive::control::AbSide;
@@ -349,6 +351,16 @@ fn pages() -> Vec<(&'static str, Tab, general_tab::Section, i32)> {
 /// interface at 150 % and 200 %, and the smallest one at 150 %.
 const WIDTHS: [f32; 5] = [1180., 760., 787., 590., 507.];
 
+/// The setup commands on Linux are the only fixed-width text on that page. They scroll sideways
+/// in their box instead of wrapping, so a long line may leave it.
+fn scrolls_sideways(page: &str, galley: &Galley) -> bool {
+    let sections = &galley.job.sections;
+    page.starts_with("setup ")
+        && sections
+            .iter()
+            .all(|s| s.format.font_id.family == FontFamily::Monospace)
+}
+
 #[test]
 fn no_text_is_cut_short_or_drawn_over_another_in_either_language() {
     let mut faults = Vec::new();
@@ -371,7 +383,9 @@ fn no_text_is_cut_short_or_drawn_over_another_in_either_language() {
                         faults.push(format!("{page}: “{name}” is shortened"));
                     }
                     let clip = item.clip_rect.x_range();
-                    if rect.right() > size.x.min(clip.max) + 1. || rect.left() < clip.min - 1. {
+                    let leaves =
+                        rect.right() > size.x.min(clip.max) + 1. || rect.left() < clip.min - 1.;
+                    if leaves && !scrolls_sideways(page, &text.galley) {
                         faults.push(format!("{page}: “{name}” leaves its area"));
                     }
                     (rect.shrink(1.), name)
