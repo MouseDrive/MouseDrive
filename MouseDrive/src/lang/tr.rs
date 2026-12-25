@@ -50,7 +50,7 @@ const BASE: Strings = Strings {
     steering_intro: "Fare hareketinin direksiyonu ne kadar hızlı ve yumuşak çevireceğini ayarlayın.",
     throttle_intro: "Gaz tuşuna bastığınızda gazın nasıl artacağını, bıraktığınızda nasıl azalacağını ayarlayın.",
     brake_intro: "Fren tuşuna bastığınızda fren gücünü ve tepki süresini ayarlayın.",
-    general_intro: "Cihaz, tuşlar ve görünüm. Bu ayarlar bütün sürüş profilleri için geçerlidir.",
+    general_intro: "Cihaz, tuşlar ve görünüm. Bu ayarlar, profilde saklanan debriyaj ve el freni değerleri dışında bütün sürüş profilleri için geçerlidir.",
     monitor_intro: "Fare girdisini hesaplanan çıkışla karşılaştırın. Bir anı incelemek için grafiği dondurun.",
     connection_tools: "Bağlantı",
     feedback_title: "Ses",
@@ -78,7 +78,7 @@ const BASE: Strings = Strings {
     det_lost: "vJoy bağlantısı koptu. {secs} s içinde yeniden denenecek.",
     det_binding: "Bağlama yardımcısı çalışıyor: yalnız seçilen eksen hareket ediyor, yakalama duraklatıldı.",
     det_paused: "Oyuna nötr değerler gidiyor. {key} ile başlatın.",
-    det_not_reading: "Oyun odaktayken fare okunmuyor: “Oyun odaktayken fareyi oku” ayarı kapalı.",
+    det_not_reading: "Oyun odaktayken fare okunmuyor: “Oyundayken fareyi oku” ayarı kapalı.",
     det_mouse_missing: "Seçili fare bulunamadı, bu yüzden hiçbir fare okunmuyor. Fareyi takın, Ayarlar ➡ Bağlantı ➡ Fare'den yeniden seçin ya da tüm fareleri kullanın.",
     det_degraded: "Çalışıyor ama sorun var: {reasons}.",
     det_active: "Fare hareketleri sanal direksiyona gönderiliyor.",
@@ -186,7 +186,7 @@ const BASE: Strings = Strings {
     #[cfg(target_os = "linux")]
     keyboard_not_needed: "gerekmiyor: klavyeye bağlı tuş yok",
     #[cfg(target_os = "linux")]
-    fix_keyboard_access: "Klavye erişimi olmadan yakalama tuşu, A/B tuşu ve vites tuşları çalışmaz (farenin yan tuşları çalışır). Aşağıdaki “İsteğe bağlı: klavye erişimi” bölümüne bakın; bu izin oturumunuzdaki her programın tüm tuş vuruşlarını okumasını sağlar.",
+    fix_keyboard_access: "Klavye erişimi olmadan klavye tuşlarına atanan kontroller çalışmaz (fare tuşları çalışır). Aşağıdaki “İsteğe bağlı: klavye erişimi” bölümüne bakın; bu izin oturumunuzdaki her programın tüm tuş vuruşlarını okumasını sağlar.",
     #[cfg(target_os = "linux")]
     chk_setup_rule: "Kurulum kuralı",
     #[cfg(target_os = "linux")]
@@ -210,7 +210,7 @@ const BASE: Strings = Strings {
     #[cfg(target_os = "linux")]
     keyboard_tier_warning: "Bu adım MouseDrive'ın — ve oturumunuzdaki her programın — parolalar dahil tüm tuş vuruşlarını okumasına izin verir.",
     #[cfg(target_os = "linux")]
-    keyboard_tier_why: "MouseDrive yakalama tuşunu, A/B tuşunu ve vites tuşlarını klavyeden okur; bu adım olmadan bunlar çalışmaz (farenin yan tuşları çalışır). Klavye tuşu kullanmıyorsanız bu adımı atlayın.",
+    keyboard_tier_why: "MouseDrive klavye tuşlarına atanan bütün kontrolleri (yakalama, vites, pedal gibi) klavyeden okur; bu adım olmadan bunlar çalışmaz (fare tuşları çalışır). Klavye tuşu kullanmıyorsanız bu adımı atlayın.",
     #[cfg(target_os = "linux")]
     step_keyboard_rule: "Oturumunuzun klavyeleri ve medya tuşu aygıtlarını okumasına izin verir.",
     #[cfg(target_os = "linux")]
@@ -543,7 +543,7 @@ const BASE: Strings = Strings {
     sec_view: "Görünüm",
     language: "Dil",
     colorblind: "Renk körü dostu renkler",
-    tip_colorblind: "Gaz mavi, fren turuncu. Girdi monitöründe fren her zaman kesikli çizilir.",
+    tip_colorblind: "Direksiyon beyaz, gaz mavi, fren turuncu, debriyaj sarı, el freni macenta. Girdi monitöründe fren ve el freni her zaman kesikli çizilir.",
     ui_zoom: "Arayüz ölçeği",
     exit_on_close: "Kapatınca çık",
     tip_exit_on_close: "Kapalıyken × düğmesi pencereyi simge durumuna küçültür; MouseDrive çalışmaya devam eder. Çıkmak için 3 s içinde × düğmesine iki kez basın.",

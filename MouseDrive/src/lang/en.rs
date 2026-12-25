@@ -48,7 +48,7 @@ const BASE: Strings = Strings {
     steering_intro: "Choose how quickly and smoothly mouse movement turns the wheel.",
     throttle_intro: "Choose how fast throttle rises when pressed and falls when released.",
     brake_intro: "Adjust braking force and response time for the brake input.",
-    general_intro: "Devices, keys and appearance. These settings apply to every driving profile.",
+    general_intro: "Devices, keys and appearance. These settings apply to every driving profile, except the clutch and handbrake values, which are saved in the profile.",
     monitor_intro: "Compare mouse input with calculated output. Freeze the chart to inspect a moment.",
     connection_tools: "Connection",
     feedback_title: "Sound",
@@ -76,7 +76,7 @@ const BASE: Strings = Strings {
     det_lost: "vJoy connection lost. Retrying in {secs} s.",
     det_binding: "Bind helper running: only the selected axis moves, capture is paused.",
     det_paused: "Output is neutral. Press {key} to resume.",
-    det_not_reading: "The mouse is not read while the game has focus: “Read mouse while the game has focus” is off.",
+    det_not_reading: "The mouse is not read while the game has focus: “Read mouse in game” is off.",
     det_mouse_missing: "The selected mouse was not found, so no mouse is read. Plug it in, pick it again under Settings ➡ Connection ➡ Mouse, or use all mice.",
     det_degraded: "Running, but with problems: {reasons}.",
     det_active: "Sending mouse input to the virtual wheel.",
@@ -184,7 +184,7 @@ const BASE: Strings = Strings {
     #[cfg(target_os = "linux")]
     keyboard_not_needed: "not needed: no keyboard key is bound",
     #[cfg(target_os = "linux")]
-    fix_keyboard_access: "The capture key, the A/B key and the gear keys do not work without keyboard access (mouse side buttons still do). See “Optional: keyboard access” below; it lets every program in your session read all keystrokes.",
+    fix_keyboard_access: "Controls bound to keyboard keys do not work without keyboard access (mouse buttons still do). See “Optional: keyboard access” below; it lets every program in your session read all keystrokes.",
     #[cfg(target_os = "linux")]
     chk_setup_rule: "Setup rule",
     #[cfg(target_os = "linux")]
@@ -208,7 +208,7 @@ const BASE: Strings = Strings {
     #[cfg(target_os = "linux")]
     keyboard_tier_warning: "This lets MouseDrive — and every program in your session — read all keystrokes, passwords included.",
     #[cfg(target_os = "linux")]
-    keyboard_tier_why: "MouseDrive reads the capture key, the A/B key and the gear keys from the keyboard; without this step they do not work (mouse side buttons still do). Skip it if you do not use keyboard keys.",
+    keyboard_tier_why: "MouseDrive reads every control that is bound to a keyboard key, such as capture, gears and pedals, from the keyboard; without this step they do not work (mouse buttons still do). Skip it if you do not use keyboard keys.",
     #[cfg(target_os = "linux")]
     step_keyboard_rule: "Let your login session read keyboards and media-key devices.",
     #[cfg(target_os = "linux")]
@@ -549,7 +549,7 @@ const BASE: Strings = Strings {
     sec_view: "View",
     language: "Language",
     colorblind: "Colour-blind friendly colours",
-    tip_colorblind: "Throttle blue, brake orange. The input monitor always draws the brake dashed.",
+    tip_colorblind: "Steering white, throttle blue, brake orange, clutch yellow, handbrake magenta. The input monitor always draws the brake and the handbrake dashed.",
     ui_zoom: "Interface scale",
     exit_on_close: "Exit on close",
     tip_exit_on_close: "When off, the × button minimises the window; MouseDrive keeps running. Press × twice within 3 s to quit.",
