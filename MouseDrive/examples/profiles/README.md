@@ -1,9 +1,12 @@
 # Driving profiles
 
-These profiles use the new steering layers in the local build. Copy a TOML file
-under a new name into the application's `profiles` folder and select it in
-MouseDrive. Keep the original profile for comparison. The examples leave the
-shared mouse settings and steering speed limit alone.
+These profiles show steering, brake and recentring settings that need a
+MouseDrive version newer than 0.7.1. Copy a TOML file under a new name into the
+application's `profiles` folder (**Manage → Open profile folder**), restart
+MouseDrive and select it. Keep the original profile for comparison. A setting
+that a file does not list takes its default, including the steering speed
+(`mouse_sens = 3.0`). The shared mouse settings, such as the DPI, and the
+steering speed limit stay as they are.
 
 | Profile | Behavior |
 | --- | --- |
@@ -85,14 +88,15 @@ without a `[steering_layers]` table continue to use the preset alone.
 Both sensitivity settings default to off. They multiply only new mouse
 motion, before the spring and response curve. With variable sensitivity,
 moving the mouse back the same distance at another speed may not center
-the wheel. Use recenter if needed. Compare the three profiles above against
-Default. Monitor CSV exports include `speed_kmh` (blank if unavailable)
+the wheel. Use recenter if needed. Compare Dynamic, ACC-Speed and ACC-Dynamic
+with Default. Monitor CSV exports include `speed_kmh` (blank if unavailable)
 and `steering_gain` (combined multiplier, excluding base sensitivity).
 
 The app applies each stage once. The speed limit acts on the final steering
-output before the pedal calculations. Lowering the steering ceiling can still
-clamp the output immediately. Switching the limiter off during catch-up keeps
-the previous rate until the output reaches the target.
+output before the pedal calculations. When a setting changes, the output moves
+to the new response within 100 ms. This includes a lower steering ceiling.
+Damping and the speed limit can make it take longer. Switching the limiter off
+during catch-up keeps the previous rate until the output reaches the target.
 
 The steering page controls the original preset. Extra layers are profile-only
 and survive changes to the preset and resets of that page. To remove them,
@@ -139,3 +143,9 @@ brake scale. Points in `[brake_trail_curve]` map absolute steering to the
 fraction of the available reduction. The example leaves 55% at half lock
 and 20% at full lock. Omitting the curve gives a linear reduction. The brake
 preview assumes a fixed angle and cannot show the history of a live turn.
+
+The mode, the limit and the curve are set only in the file. On the Brake page,
+**Raise the floor in corners (trail)** turns either mode on or off. The sliders
+**Decay floor, full lock** and **Floor curve exponent** belong to the floor mode
+and have no effect in limit mode. Resetting the Brake page turns trail braking
+off but keeps the limit settings in the profile.

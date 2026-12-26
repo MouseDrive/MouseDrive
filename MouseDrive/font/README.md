@@ -1,6 +1,6 @@
 # Symbol font
 
-`symbols.ttf` holds the symbols in the interface that egui's text font lacks, such as ⚠ and ✔. It replaces the two emoji fonts of egui, which add about 1.2 MB to the program.
+`symbols.ttf` holds the symbols in the interface that egui's text font lacks, such as ⚠ and ✔. It replaces the two emoji fonts of egui, which add about 0.7 MB to the program.
 
 - **Source:** Noto Emoji 1.05, from the `epaint_default_fonts` crate that egui uses. The outlines are unchanged; the font has its own name because it is a modified version.
 - **License:** SIL Open Font License 1.1, see [OFL.txt](OFL.txt). `.github/scripts/add-font-licenses.sh` adds that text to `THIRD_PARTY_LICENSES.html`, which every release contains.
