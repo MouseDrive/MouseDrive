@@ -31,38 +31,42 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 
 **Driving**
 
-- **Steering** — Mouse X movement mapped to the virtual X axis with 5 modes: *Linear*, *Expo* (soft centre; *centre response* sets how much of the curve stays straight, so the wheel can turn from the first count), *Smoothed* (time constant in ms), *Self-centering* and *Adaptive* (One Euro filter: smooth when slow, little lag when fast). Filters are time-based, so the feel does not change with the loop rate.
+- **Steering** — Mouse X movement mapped to the virtual X axis with 5 modes: *Linear*, *Expo* (soft centre; *centre response* sets how much of the curve stays straight, so the wheel can turn from the first count), *Smoothed* (time constant in ms), *Self-centering* and *Adaptive* (One Euro filter: smooth when slow, little lag when fast). Filters are time-based, so the feel does not change with the loop rate. *Smooth recenter* lets the wheel return to the centre over up to 500 ms instead of at once.
+- **Steering layers (profile file)** — Optional additions to any mode: sensitivity that follows the mouse speed or, for Assetto Corsa Competizione on Windows, the car speed; damping, a custom steering curve, the spring or Expo; and faster countersteer in *Smoothed* and *Adaptive*. They are set in the profile's TOML file, not in the window; see the [example profiles](https://github.com/MouseDrive/MouseDrive/blob/main/MouseDrive/examples/profiles/README.md).
 - **Lossless mouse counts** — Raw counts are accumulated without rounding or per-event caps (only a ±16.7 million count safety limit between ticks); an optional *steering speed limit* (%/s of full lock, off by default) caps how fast the wheel may move. Movement above the limit is delayed, never dropped: the wheel catches up afterwards. Limited ticks are counted in diagnostics.
-- **Steering speed in cm** — Shows how many centimetres of mouse travel give full lock; type a distance to set the speed. A built-in *DPI measure* tool finds your mouse DPI with a ruler; the measurement ends by itself when the mouse rests, so moving back to the window is not counted.
-- **Throttle** — Left mouse button with rise/drop times, envelope curves and an optional *throttle cut in corners* drawn as a chart on the page.
-- **Brake** — Right mouse button with a five-phase envelope (fill, full pressure, decay while held, optional short hold after release — off by default, release), an optional trail floor that rises with steering, and a **brake ceiling** (max output %) that scales every phase. A live timeline simulated by the real logic shows what the game will receive.
-- **Graphical curve editors** — Drag-point envelope editors (2–8 points, linear or smooth/monotone-cubic) with presets, a live marker, numeric entry and full keyboard control.
+- **Steering speed in cm** — Once the mouse DPI is set, shows how many centimetres of mouse travel give full lock; type a distance to set the speed. *Measure…* in **Settings → Connection → Mouse** finds the DPI with a ruler; the measurement ends by itself when the mouse rests, so moving back to the window is not counted.
+- **Throttle** — Left mouse button by default, or any key or mouse button you choose, with rise/drop times, envelope curves and a *throttle cut in corners* (on by default, can be switched off) drawn as a chart on the page.
+- **Brake** — Right mouse button by default, or any key or mouse button you choose, with a five-phase envelope (fill, full pressure, decay while held, optional short hold after release — off by default, release), an optional trail floor that rises with steering, and a **brake ceiling** (max output %) that scales every phase. A live timeline simulated by the real logic shows what the game will receive. A profile file can also turn the trail floor into a brake limit that falls with steering.
+- **Speed-based brake assist (Windows, off by default)** — Lowers the brake ceiling at low speed with the live car speed from Assetto Corsa Competizione: 65 % of the ceiling at rest, all of it from 200 km/h, both adjustable. It only limits the brake you ask for.
+- **Graphical curve editors** — Drag-point envelope editors (2–8 points, linear or smooth/monotone-cubic) with presets, numeric entry and full keyboard control.
 - **Gear buttons** — Configurable keys (default W/S) mapped to virtual buttons 1/2.
+- **Clutch and handbrake** — Optional axes with their own keys, apply and release times. A second clutch key holds the bite-point (45 % by default). Off until you set a key in **Settings → Keys → Clutch and handbrake**.
+- **Keep cursor in front window (Windows, off by default)** — Keeps the pointer inside the window in front while capture is on, and lets go when you switch windows or pause.
 
 **Profiles and tuning workflow**
 
 - **Profiles** — Driving settings per car/track in `profiles\<name>.toml` (shareable; app settings stay in `config.toml`). Save becomes available when you change a driving setting. Use Manage to save a copy, duplicate, rename or delete a profile. MouseDrive asks before switching away from unsaved changes.
 - **Undo / redo** (Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z), *Revert to saved*, per-setting *reset to default*.
-- **A/B comparison** — Keep the current settings as A, edit B, and switch with a hotkey while driving. Profile and A/B switches apply only when both pedals are released.
+- **A/B comparison** — Keep the current settings as A, edit B, and switch with a hotkey while driving. While capture is on, profile and A/B switches wait until the throttle, brake, clutch and handbrake are released; while paused they apply at once.
 
 **Feedback and diagnostics**
 
 - **One clear status** — *Active*, *Paused*, *Setup required*, *Device busy*, *Connection lost*, *Mouse not read*, *Degraded* or *Binding*, each with a sentence and a one-click action. Derived on the control thread, so it is correct even while minimised. On Linux, *Setup required* also appears when no mouse can be read, and *Paused* while the screen is locked or another user's session is in front: nothing you type or click reaches the game, pedals are released, and MouseDrive continues by itself afterwards.
 - **Status sounds** — Distinct tones for capture on/off, warnings, connection lost/restored, profile change. Work in exclusive fullscreen and VR.
-- **Input monitor** — Scrolling 5/10/30 s chart of mouse input against the values sent to the game, with capture and profile markers and a freeze button. *Save last 30 s as CSV* writes every sample to a file in the log folder, headed by the app version and the active profile settings.
-- **Setup and health check** — ✔/⚠/✖ list (Windows: DLL, driver, version match, device, axes, buttons; Linux: uinput, permissions, virtual wheel, whether games can read it, mouse access, keyboard access) with a "how to fix" for every failure, a live axis test and next steps. On Linux it also shows the setup commands, each step explained in one sentence.
+- **Input monitor** — Scrolling 5/10/30 s chart of mouse input against the values sent to the game, with capture and profile markers and a freeze button. *Save last 30 s as CSV* writes every sample, with the car speed (ACC), steering gain, clutch and handbrake, to a file in the log folder, headed by the app version and the active profile settings.
+- **Setup page** — Three steps: check the connection, test the live output, bind the controls in your game. The first problem is shown with a "how to fix"; *All connection checks* has the full ✔/⚠/✖ list (Windows: DLL, driver, version match, device, axes, buttons; Linux: uinput, permissions, virtual wheel, whether games can read it, mouse access, keyboard access). On Linux it also shows the setup commands, each step explained in one sentence.
 - **Axis bind helper** — Countdown, then only the chosen axis or button moves, so the game binds the right one.
 - **Automatic reconnect** — Retries when the virtual device is fixed or re-plugged; a vJoy removal notice or repeated write failures switch to *Connection lost* and it recovers on its own.
-- **Stuck-button guard** — If Windows swallows a button release (UAC prompt, Ctrl+Alt+Del, lock screen), the pedal is released automatically. On Linux the input thread re-reads the buttons from the kernel about every 100 ms while a pedal is held and after the kernel reports lost events, and releases a pedal whose release it missed; diagnostics count both cases.
-- **Diagnostics line** — The output, measured loop rate and p99 at a glance; write failures and reconnects appear only when they happen. *Connection details* adds write counts, speed-limited ticks, mouse rate, thread priority and timing (wake-up delay, tick work, input age: median, p99, maximum), and *Copy diagnostics* puts a bug-report summary on the clipboard. On Linux the summary also names the distribution, kernel, glibc, desktop and session type, every input device with its class and why it is not used, lost-event and released-button counts, and whether the single-instance lock is held, portable mode is on and the test options are set; Bluetooth addresses are masked.
+- **Stuck-button guard** — If Windows swallows the release of the left or right mouse button (UAC prompt, Ctrl+Alt+Del, lock screen), the pedal is released automatically. On Linux the input thread re-reads the buttons from the kernel about every 100 ms while one of these two buttons is held and after the kernel reports lost events, and releases a pedal whose release it missed; diagnostics count both cases.
+- **Diagnostics line** — The output device, the mouse rate and the version at a glance; write failures and reconnects appear only when they happen. *Connection details* adds the measured loop rate and p99, write counts, speed-limited ticks, thread priority and timing (wake-up delay, tick work, input age: median, p99, maximum), and *Copy diagnostics* puts a bug-report summary on the clipboard. On Linux the summary also names the distribution, kernel, glibc, desktop and session type, every input device with its class and why it is not used, lost-event and released-button counts, and whether the single-instance lock is held, portable mode is on and the test options are set; Bluetooth addresses are masked.
 - **Mouse selection** — Read all mice or only one device ("pick the last moved mouse"). If the selected mouse is not found, no mouse is read until it is back, you pick it again or you choose *Use all mice* (this clears the selection). On Linux, when the selected mouse is missing and exactly one mouse of the same model shows up on another port, MouseDrive reads that mouse and offers a **Save** button to keep it selected (two identical mice are not guessed between), and it warns when a tool such as input-remapper, keyd or evsieve has grabbed the selected mouse. Touchpad movement does not steer, and the touchpad of a game controller (DualShock, DualSense) is skipped, so its clicks no longer act as throttle.
 
 **App**
 
-- **Decoupled control loop** — A dedicated high-priority thread (on Linux real-time where the system allows it, see [Priority and timing](#using-it)) owns the virtual device and writes all axes in **one report per tick** (no torn frames). While you drive, mouse movement and clicks start a tick at once, up to 2000 times a second; while the mouse is still it ticks at the set rate, 250 Hz by default, and while paused at 62 Hz at most; the window can be minimised or stall without affecting the output.
+- **Decoupled control loop** — A dedicated high-priority thread (on Linux real-time where the system allows it, see [Priority and timing](#using-it)) owns the virtual device and writes all axes together in **one report** (no torn frames). While you drive, sideways mouse movement and left, right or middle clicks start a tick at once, up to 2000 times a second; while the mouse is still it ticks at the set rate, 250 Hz by default, and while paused at 62 Hz at most. Keyboard keys and mouse side buttons are read on every tick. On Windows an unchanged report is repeated only every 20 ms. The window can be minimised or stall without affecting the output.
 - **Safe config** — Config and profile saves are atomic (`.tmp` then rename) and run in order on a background thread, so a slow disk never freezes the window; whatever is still waiting is written before MouseDrive quits. Out-of-range values are corrected and reported by name, unreadable files backed up (a plain copy) instead of overwritten.
-- **Accessibility** — Colour-blind palette (blue throttle, orange brake, yellow clutch), brake always dashed in the input monitor, screen-reader labels on custom widgets, status changes announced by screen readers (urgently for *Setup required* and *Connection lost*), rebindable hotkeys (including mouse side buttons; click the key button again or press Esc to cancel, listening stops after 10 s), interface scale 75–200 % (also Ctrl+Plus, Ctrl+Minus and Ctrl+0, saved like the slider).
-- **Auto-update** — Background check against GitHub releases with one-click self-update for the matching OS and CPU (download → SHA-256 check → test run with `--version` → replace, keeping the previous binary as `mousedrive.old` (`mousedrive.exe.old` on Windows) until the new version has closed normally once or has run for 5 minutes → restart; if the new version fails within 3 seconds of that restart, or two starts in a row end in a crash before then, the previous one is put back). A new version that was found stays on offer after a restart, also without a connection; installing always asks GitHub again. Package-manager installs (under `/usr` except `/usr/local`, or `/nix/store`) and AppImages only get a link to the release page; a folder MouseDrive cannot write to is reported before anything is downloaded. HTTPS goes through the HTTP proxy named in `https_proxy`, `all_proxy` or `http_proxy` (SOCKS proxies are not supported; hosts in `no_proxy` are reached directly) and, on Linux, also trusts the system certificates. The restart asks first about unsaved profile changes and never happens while another window, such as the game, is in front.
+- **Accessibility** — Colour-blind palette (white steering, blue throttle, orange brake, yellow clutch, magenta handbrake), brake and handbrake always dashed in the input monitor, sliders that work with the arrow keys, Page Up/Down and Delete (default value), screen-reader labels on custom widgets, status changes announced by screen readers (urgently for *Setup required* and *Connection lost*), rebindable hotkeys (including mouse side buttons; click the key button again or press Esc to cancel, listening stops after 10 s), interface scale 75–200 % (also Ctrl+Plus, Ctrl+Minus and Ctrl+0, saved like the slider).
+- **Auto-update** — Background check against GitHub releases with one-click self-update for the matching OS and CPU (download → SHA-256 check → test run with `--version` → replace, keeping the previous binary as `mousedrive.old` (`mousedrive.exe.old` on Windows) until the new version has closed normally once or has run for 5 minutes → restart; if the new version fails within 3 seconds of that restart, the previous one is put back at once; if two starts in a row end without a normal close before then, the next start puts it back). A new version that was found stays on offer after a restart, also without a connection; installing always asks GitHub again. Package-manager installs (under `/usr` except `/usr/local`, or `/nix/store`) and AppImages only get a link to the release page; a folder MouseDrive cannot write to is reported before anything is downloaded. HTTPS goes through the HTTP proxy named in `https_proxy`, `all_proxy` or `http_proxy` (SOCKS proxies are not supported; hosts in `no_proxy` are reached directly). On Windows it uses the TLS library and certificates of the system; on Linux it trusts the system certificates in addition to the built-in ones. The restart asks first about unsaved profile changes and never happens while another window, such as the game, is in front.
 - **Languages** — Turkish and English.
 
 ## Input / Output mapping
@@ -70,21 +74,24 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 | Input | Virtual joystick | Control |
 |-------|------------------|---------|
 | Mouse X movement | X Axis | Steering |
-| Left mouse button (held) | Y Axis | Throttle |
-| Right mouse button (held) | Rz Axis (Z under Proton/Wine) | Brake |
+| Throttle key (default left mouse button, held) | Y Axis | Throttle |
+| Brake key (default right mouse button, held) | Rz Axis (Z under Proton/Wine, see [Using it](#using-it)) | Brake |
+| Clutch key (unset by default, held) | Z Axis | Clutch |
+| Clutch bite-point key (unset by default, held) | Z Axis | Clutch at the bite-point |
+| Handbrake key (unset by default, held) | Rx Axis | Handbrake |
 | Gear up key (default W) | Button 1 | Gear up |
 | Gear down key (default S) | Button 2 | Gear down |
-| Middle click | — | Reset steering |
+| Recenter key (default middle click) | — | Reset steering |
 | Capture key (default F8) | — | Toggle input capture |
 | A/B key (unset by default) | — | Switch between A and B settings |
 
 All keys can be reassigned in **Settings → Keys**.
 
-The **Overview** dashboard shows steering and pedal output. Select a quick tuning tile to adjust the corresponding axis and watch its live response. In a narrow window, the page selector replaces the sidebar. At higher zoom levels, open **Profile** to save or compare settings.
+The **Overview** dashboard shows steering and pedal output, plus the clutch and handbrake once a key is bound to them. Select a quick tuning tile to adjust the corresponding axis and watch its live response. In a narrow window or at a high interface scale, a page selector replaces the sidebar and the **Profile** menu holds the profile list, undo, redo, A/B, Manage and Save.
 
 ## Quick start
 
-1. **Windows:** install [vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) and enable a device with **X / Y / Rz** axes and **2 buttons** (Device 1 by default). **Linux:** run the one-time [Linux setup](#linux).
+1. **Windows:** install [vJoy 2.2.2.0](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) and enable a device with **X / Y / Rz** axes and **2 buttons** (Device 1 by default). Add the **Z** axis if you want a clutch and **Rx** if you want a handbrake. **Linux:** run the one-time [Linux setup](#linux).
 2. Run [MouseDrive](https://github.com/MouseDrive/MouseDrive/releases/latest). If anything is missing, the **Setup** page lists what to fix.
 3. Open **Setup** and check the steering, throttle and brake bars. Use the **Axis bind helper** to assign each control in your game.
 4. Set the game's deadzone to 0, linearity to 1 and filtering off — see [In-game settings](#in-game-settings).
@@ -118,7 +125,7 @@ sudo udevadm trigger --subsystem-match=misc --subsystem-match=input
 
 ### Optional: keyboard access
 
-MouseDrive reads the capture key, the A/B key and the gear keys from the keyboard. Without keyboard access those keys do nothing; mouse side buttons still work, so you can bind the capture key to one of them instead. The **Keyboard access** row in Setup shows the state. This step lets MouseDrive **and every program in your session read all keystrokes, passwords included**, inject key presses and grab the keyboard. The rule covers keyboards and other devices with keys, such as media-key nodes, so media keys can be bound too. Add it only if you use keyboard keys:
+MouseDrive reads every key you bind to the keyboard from it: by default the capture key and the gear keys, and also the A/B, throttle, brake, recenter, clutch and handbrake keys if you put them there. Without keyboard access those keys do nothing; mouse buttons still work, so you can bind the capture key to a side button instead. The **Keyboard access** row in Setup shows the state. This step lets MouseDrive **and every program in your session read all keystrokes, passwords included**, inject key presses and grab the keyboard. The rule covers keyboards and other devices with keys, such as media-key nodes, so media keys can be bound too. Add it only if you use keyboard keys:
 
 ```sh
 printf '%s\n' \
@@ -155,7 +162,7 @@ services.udev.packages = [
 
 ### Using it
 
-- **Proton and Wine:** the brake shows up as the **Z** axis, not Rz. Wine hands a joystick's axes to the game in order (X, Y, Z, …) and the wheel has three; native Linux games see the third axis, `ABS_RZ`. Controls a game saved on Windows therefore do not carry over axis by axis — bind the axes again with the **Axis bind helper**.
+- **Proton and Wine:** the brake shows up as the **Z** axis, not Rz. Wine hands a joystick's axes to the game in order (X, Y, Z, …) and the wheel has three by default; native Linux games see the third axis, `ABS_RZ`. Controls a game saved on Windows therefore do not carry over axis by axis — bind the axes again with the **Axis bind helper**. A clutch key adds the axis `ABS_Z` and a handbrake key `ABS_RX`; the virtual wheel is then created again and the order in Wine can change, so bind the axes again after you add or remove one of these keys.
 - **Games can read the virtual wheel:** this Setup row checks that udev marks the wheel as a joystick (`ID_INPUT_JOYSTICK`) and that your session may read it. Without a seat (SSH, some containers) games cannot open it.
 - **Wayland:** reading the mouse and the virtual wheel work on X11 and Wayland alike. If the window cannot open through Wayland (for example NVIDIA without `egl-wayland`) while `DISPLAY` is set, MouseDrive restarts itself once through XWayland; start it with `--x11` to use X11 every time.
 - **Run it as your normal user, never with `sudo`:** as root it would create settings and log files your user cannot change later, so it refuses to start unless `--allow-root` is given. Mouse access comes from the setup commands above.
@@ -179,25 +186,25 @@ MouseDrive already shapes the input (steering mode, smoothing, throttle cut, bra
 | Linearity / gamma / sensitivity curve | **1 / linear** | Curves belong in MouseDrive (Expo mode, envelope editors). |
 | Filtering / smoothing | **off** | MouseDrive's filters are time-based; a game filter adds lag on top. |
 | Speed-sensitive steering | **off** | It reduces steering with speed — mouse steering is already precise. |
-| Steering rotation / lock | **as the game recommends for the car** | Full mouse travel maps to the game's full lock; *cm per full lock* tells you how far that is. |
-| Axis mapping | **separate axes** | Throttle = vJoy **Y**, brake = vJoy **Rz** (Linux under Proton/Wine: **Z**); do not use a "combined pedals" axis. |
+| Steering rotation / lock | **as the game recommends for the car** | Full mouse travel maps to the game's full lock; *Mouse travel to full lock* on the Steering page tells you how far that is (enter your mouse DPI to see centimetres). |
+| Axis mapping | **separate axes** | Throttle = vJoy **Y**, brake = vJoy **Rz** (Linux under Proton/Wine: **Z** with the default three axes). If you use them, clutch = vJoy **Z** and handbrake = vJoy **Rx** (Linux: `ABS_Z`, `ABS_RX`). Do not use a "combined pedals" axis. |
 | Axis direction | **0 = released** | If a pedal reads inverted, toggle the game's *invert* option for that axis. |
 
 - **Binding:** use the **Axis bind helper** under **Setup → Bind your game controls**. Pick the axis, switch to the game during the 5 s countdown and click the binding row; for the next 4 s only that axis (or gear button) moves.
 - **Check what the game receives:** *Set up USB game controllers* (`joy.cpl`) → vJoy Device → *Properties* shows the raw axes. If they are right but the car is not, the problem is a game setting.
 - **Check what the game receives on Linux:**
-  1. Start MouseDrive and turn capture on.
-  2. Run `evtest` in a terminal (package `evtest`) and type the number shown next to **MouseDrive Virtual Wheel**. Steering moves `ABS_X`, throttle `ABS_Y` and brake `ABS_RZ`; gear up presses `BTN_TRIGGER` and gear down `BTN_THUMB`. Stop it with Ctrl+C.
+  1. Start MouseDrive. Capture is on after the start; if the status shows *Paused*, press the capture key (default F8).
+  2. Run `evtest` in a terminal (package `evtest`) and type the number shown next to **MouseDrive Virtual Wheel**. Steering moves `ABS_X`, throttle `ABS_Y` and brake `ABS_RZ`; a bound clutch moves `ABS_Z` and a bound handbrake `ABS_RX`; gear up presses `BTN_TRIGGER` and gear down `BTN_THUMB`. Stop it with Ctrl+C.
   3. For a graphical view, install `jstest-gtk`, double-click **MouseDrive Virtual Wheel** and watch the axis bars while you steer, accelerate and brake.
-  4. Under Proton or Wine, `protontricks -c 'wine control joy.cpl' <appid>` (plain Wine: `wine control joy.cpl`) shows what the Windows game sees; the brake axis is listed as **Z** there.
+  4. Under Proton or Wine, `protontricks -c 'wine control joy.cpl' <appid>` (plain Wine: `wine control joy.cpl`) shows what the Windows game sees; with the default three axes the brake is listed as **Z** there.
   5. If the values are right but the car is not, the problem is a game setting.
 - Prefer the game's *wheel* input mode over *gamepad* mode: gamepad modes often add their own steering assist and filtering.
 
 ## How it works
 
 - **Input thread** — On Windows a hidden window receives `WM_INPUT` for mouse counts and buttons (also while the game has focus); on Linux one thread polls every evdev mouse and keyboard node and follows hotplug through inotify. Counts are accumulated losslessly; scaling happens later in floating point. Windows 11 merges raw mouse input for programs in the background, so while a game has focus the counts arrive about every 8 ms even from a faster mouse; none are lost.
-- **Control thread** — A dedicated high-priority loop owns the virtual device. It sleeps until the mouse reports something or the set interval (4 ms by default) runs out, with at least 0.5 ms between ticks that the mouse starts. Each tick runs the pure driving logic on a logical clock and writes one complete report. Status, sounds, telemetry and the stuck-button guard live here too.
-- **GUI thread** — eframe/egui reads a snapshot at the start of each frame and publishes config changes with an epoch counter at the end; it never waits for the control thread. Repaint follows the data: ~60 Hz while the shown values change, ~7 Hz when they stand still, ~4 Hz in the background.
+- **Control thread** — A dedicated high-priority loop owns the virtual device. While you drive, it sleeps until the mouse moves sideways, a left, right or middle click arrives or the set interval (4 ms by default) runs out, with at least 0.5 ms between ticks that the mouse starts; while paused it ticks every 16 ms, or at your loop rate if that is slower. Each tick runs the pure driving logic on a logical clock and builds one complete report. On Windows a report that equals the last one is sent again only every 20 ms. Status, sounds, telemetry and the stuck-button guard live here too.
+- **GUI thread** — eframe/egui copies a snapshot at the start of each frame and publishes config changes with an epoch counter at the end; the control thread never waits for it. Repaint follows the data: ~60 Hz while the shown values change, ~7 Hz when they stand still (the first movement redraws at once), ~4 Hz in the background and, on Windows, once a second while another window hides MouseDrive completely.
 - **Output backend** — The logic produces a normalised frame; the backend (vJoy on Windows, uinput on Linux) maps it to its axis range. This keeps a future own driver or USB dongle a drop-in replacement.
 
 ## Requirements
@@ -246,7 +253,7 @@ cargo deny --manifest-path MouseDrive/Cargo.toml --locked check
 bash .github/scripts/check-packaging.sh
 ```
 
-`cargo deny` checks security advisories, licenses and crate sources (`MouseDrive/deny.toml` lists the accepted advisories with reasons). A release tag must match the version in `MouseDrive/Cargo.toml` and the newest release in the AppStream metainfo. The Linux release is built in an Ubuntu 22.04 container and fails if the binary needs a glibc newer than 2.35. Packaging files and the `.deb`/`.rpm` setup are described in [packaging/README.md](packaging/README.md).
+`cargo deny` checks security advisories, licenses, banned crate versions and crate sources (`MouseDrive/deny.toml` lists the accepted advisories with reasons). A release tag must match the version in `MouseDrive/Cargo.toml` and the newest release in the AppStream metainfo. The Linux release is built in an Ubuntu 22.04 container and fails if the binary needs a glibc newer than 2.35. Packaging files and the `.deb`/`.rpm` setup are described in [packaging/README.md](packaging/README.md).
 
 ## Configuration
 
@@ -257,12 +264,13 @@ Settings are stored as TOML in one folder:
 
 | File | Contents |
 |------|----------|
-| `config.toml` | App settings: language, vJoy device (Windows), keys, mouse, sounds, view, active profile |
+| `config.toml` | App settings: language, vJoy device (Windows), loop rate, keys, mouse (device, DPI, steering speed limit), sounds, view, update check, active profile |
 | `profiles\<name>.toml` | Driving settings of one profile — copy it to share a setup |
 | `mousedrive.log` | Event log: UTC time in milliseconds, level, thread; repeated lines are folded, rotated at 1 MB into `mousedrive.log.old`. Written by a background thread, so the control loop never waits for the disk. On Linux it lives in `~/.local/state/mousedrive/` (`$XDG_STATE_HOME` is honoured; next to the exe in portable mode); a log left in `~/.config/mousedrive/` by an older version is moved there on start |
 | `last_crash.txt` | Next to the log: thread, location, message and backtrace of a crash. The next start shows a notice and renames it to `last_crash.old.txt` — attach it to a bug report |
 | `mousedrive-monitor-<time>.csv` | *Save last 30 s as CSV* in the input monitor writes it to the log folder; the first lines are `#` comments with the app version and the profile settings |
 | `mousedrive.lock` | Empty single-instance lock, released when MouseDrive exits. On Linux it lives in `$XDG_RUNTIME_DIR` (the config folder only when that is not set); on Windows in `%APPDATA%\MouseDrive\`, also in portable mode |
+| `mousedrive.old`, `mousedrive.old.tries` | Next to the program after an update (`mousedrive.exe.old`, `mousedrive.exe.old.tries` on Windows): the previous version and how often the new one was started. Both are deleted once the new version has closed normally or has run for 5 minutes |
 
 Changes are saved automatically for app settings; profiles are saved with **Save** (Ctrl+S). Saves are atomic (`.tmp` then rename, the folder is flushed on Linux); a symlinked `config.toml` or profile stays a symlink and keeps its permissions. Backups and duplicated profiles are plain copies. Out-of-range values are corrected on load and reported by name; a file that cannot be read is backed up as `<file>.<timestamp>.bak` (once per content); for config.toml the defaults are used, for the active profile the last saved settings stay in use. A `config.toml` from a newer MouseDrive, or one with settings this version does not know, is backed up the same way before anything is written; if that backup fails, settings are not saved in that session. Profile names are matched exactly first and then ignoring letter case; when two profile files differ only in case (`Hypercar.toml`, `hypercar.toml`), a name that matches both is refused instead of guessing. In-game recommendations: [In-game settings](#in-game-settings).
 
@@ -273,7 +281,7 @@ Changes are saved automatically for app settings; profiles are saved with **Save
 | `--help`, `-h` | Print the options and exit |
 | `--version`, `-V` | Print the version and exit |
 | `--x11` / `--wayland` | Linux: open the window through X11 (XWayland) or Wayland instead of the automatic choice |
-| `--list-devices` | Linux: list the input devices, their class and why any are not used, then exit |
+| `--list-devices` | List the input devices and exit. Linux: with their class and why any are not used; Windows: the mice that MouseDrive can read |
 | `--test-counter` | Write a test pattern to the axes instead of the mouse input |
 | `--allow-injected` | With a selected mouse, also accept input generated by software |
 | `--allow-root` | Linux: start even when run as root (not recommended) |
@@ -285,10 +293,12 @@ Unknown options are reported on stderr and in the log, then ignored.
 ```
 MouseDrive/
 ├── build.rs               # Embeds the app icon and version info in mousedrive.exe
-├── deny.toml              # cargo-deny policy: advisories, licenses, sources
+├── deny.toml              # cargo-deny policy: advisories, licenses, bans, sources
 ├── about.toml, about.hbs  # cargo-about: THIRD_PARTY_LICENSES.html shipped with releases
+├── examples/profiles/     # Example driving profiles and their guide; the tests read them too
 ├── font/                  # Symbol font for the interface, its license and the script that builds it
-├── image/                 # Logo, app icon (.svg / .png / .ico), README banner, screenshot (also used by the AppStream metainfo)
+├── image/                 # Logo, app icon (.svg / .png / .ico), README banner, screenshot for the AppStream metainfo
+├── tests/                 # Integration tests: log start, update trial
 └── src/
     ├── main.rs            # App binary: startup/shutdown order, eframe window
     ├── cli.rs             # Command-line options (--help, --version, --x11, --wayland, …)
@@ -297,17 +307,19 @@ MouseDrive/
     ├── ui/                # egui screens: status bar, navigation, overview, settings pages, profiles, monitor, setup, ...
     ├── curve_editor.rs    # Drag-point curve editor widget
     ├── lang/              # TR / EN strings
-    ├── update.rs, update/ # Auto-update: release check, SHA-256 verify, test run, replace and roll back ("updater" feature)
+    ├── update.rs, update/ # Auto-update: release check, SHA-256 verify, test run, replace, trial period and roll back ("updater" feature)
     ├── lib.rs             # Library: all modules below, no GUI
-    ├── logic.rs, logic/   # Pure driving logic (steering, throttle, brake) + filters
-    ├── curve.rs           # Envelope curve model (PCHIP eval/inverse, point editing, presets)
-    ├── control/           # Control thread: engine (tick), connection/reconnect, stuck-button guard, absolute-deadline clock, IO seam
+    ├── logic.rs, logic/   # Pure driving logic (steering, throttle, brake, clutch, handbrake), variable sensitivity, countersteer, filters
+    ├── acc.rs, acc/       # Windows: car speed from the shared memory of Assetto Corsa Competizione (read only)
+    ├── curve.rs, curve/   # Envelope curve model (PCHIP eval/inverse, point editing, presets)
+    ├── control/           # Control thread: engine (tick), connection/reconnect, stuck-button guard, wait for input or the next tick, wake-up of a resting window, IO seam
     ├── output.rs          # OutputBackend trait + normalised OutputFrame
     ├── vjoy.rs            # Windows output: vJoy backend (runtime DLL loading, single-report writes, removal callback)
     ├── uinput.rs          # Linux output: uinput virtual wheel
     ├── input.rs, input/   # Input thread: lossless counts, buttons, mouse selection (Raw Input / evdev); Linux: device classes and skip reasons, overflow recovery, hotplug
+    ├── ioerr.rs           # I/O error reasons for translated messages
     ├── keys.rs, keys/     # Key state and names (GetAsyncKeyState / evdev); Linux: logind lock and session state
-    ├── config.rs, config/ # Config + Tuning, validation, migration, atomic IO, portable-mode detection
+    ├── config.rs, config/ # Config + Tuning, value ranges, validation, migration, atomic IO, portable-mode detection
     ├── profiles.rs        # Profile files
     ├── session.rs         # GUI editing session: epochs, undo history, save state
     ├── status.rs          # Status model and sound cue planning
@@ -319,7 +331,7 @@ MouseDrive/
     ├── ergonomics.rs      # cm per full lock
     ├── sound.rs, sound/   # Status tones (PlaySound / ALSA)
     ├── priority.rs        # Thread priority outcome and RLIMIT_RTTIME budget (Linux details in platform/linux/: SCHED_RR, nice, rtkit)
-    ├── platform.rs, platform/ # Thread priority, timer resolution or slack, signals, alerts, child processes
+    ├── platform.rs, platform/ # Thread priority, timer resolution or slack, input wake-up signal, signals, alerts, child processes; Windows: cursor lock, covered-window check
     ├── instance.rs        # Single-instance lock
     ├── fsutil.rs          # Atomic writes, timestamped backups
     ├── disk.rs            # Background writer thread: config, profile and CSV writes in order, flushed on exit
@@ -331,30 +343,30 @@ Packaging and release files are in `packaging/` and `.github/` ([packaging/READM
 
 ## Troubleshooting
 
-Start with the **Setup** page: it checks every requirement and says how to fix each failure. **Copy diagnostics** (bottom line → *Connection details*) gives a summary to paste into a bug report.
+Start with the **Setup** page: it shows the first problem and how to fix it; **All connection checks** lists every requirement. **Copy diagnostics** (bottom line → *Connection details*) gives a summary to paste into a bug report.
 
 | Problem | Solution |
 |---------|----------|
-| "vJoyInterface.dll not found" | Install vJoy, or place the DLL next to the exe or in `Program Files\vJoy\x64` |
+| Setup: *vJoy interface* fails | MouseDrive could not load `vJoyInterface.dll`. Install vJoy 2.2.2.0, or place the DLL next to the exe or in `Program Files\vJoy\x64`, then press **Check again** |
 | DLL and driver versions differ | Remove old `vJoyInterface.dll` copies next to the exe, or reinstall vJoy |
-| "vJoy not enabled" | Check that the vJoy driver is installed and enabled (vJoyConf) |
+| Setup: *vJoy driver enabled* fails | Check that the vJoy driver is installed and enabled in the **Configure vJoy** app |
 | *Device busy* | Another feeder (Joystick Gremlin, SimHub, UCR…) owns the device — close it or choose another vJoy device in **Settings → Connection → Output** |
 | *Connection lost* | MouseDrive retries every second on its own; after 15 s the status becomes *Setup required* and it keeps retrying every 2 s. **Reconnect** forces a retry |
-| *Mouse not read* | Turn on **Read mouse while the game has focus** in **Settings → Connection → Mouse**. If the selected mouse is not found, plug it back in, pick it again or click **Use all mice**. On Linux, check **Mouse access** on the Setup page |
+| *Mouse not read* | Turn on **Read mouse in game** in **Settings → Connection → Mouse**. If the selected mouse is not found, plug it back in, pick it again or click **Use all mice**. On Linux, check **Mouse access** on the Setup page |
 | Linux: uinput, permission or mouse access row fails | Run the setup commands shown in the **Setup** page ([Linux setup](#one-time-setup)); they apply within seconds |
-| Linux: the capture key or the gear keys do nothing | Keyboard access is optional; see [keyboard access](#optional-keyboard-access), or bind the capture key to a mouse side button |
-| Linux: the wheel is off-centre after the system was busy, or *Some mouse input was lost* appears | The kernel dropped mouse events because MouseDrive was not scheduled in time; middle-click to recentre. Held pedals are checked again at once. *Connection details* counts the cases; if it keeps happening, check *Thread priority* there |
+| Linux: the capture key, the gear keys or other keyboard keys do nothing | Keyboard access is optional; see [keyboard access](#optional-keyboard-access), or bind the control to a mouse button |
+| Linux: the wheel is off-centre after the system was busy, or *Some mouse input was lost* appears | The kernel dropped mouse events because MouseDrive was not scheduled in time; press the recenter key (middle click by default). Held pedals are checked again at once. *Connection details* counts the cases; if it keeps happening, check *Thread priority* there |
 | Linux: *Another tool has grabbed the selected mouse* | input-remapper, keyd or evsieve took the mouse and only its virtual copy moves. Exclude the mouse in that tool, or close it |
 | Linux: *found on a new port* | The selected mouse is missing and the same model appeared on another port; MouseDrive reads it there for now. Click **Save** to keep it selected, otherwise the old port stays saved |
 | Linux: a game controller's touchpad or a laptop touchpad does not steer | By design: touchpads are not read for steering. `mousedrive --list-devices` shows what is used and why |
-| Linux: the game does not list the wheel or binds the wrong brake axis | Check *Games can read the virtual wheel* on the Setup page. Under Proton/Wine the brake is the **Z** axis |
+| Linux: the game does not list the wheel or binds the wrong brake axis | Check *Games can read the virtual wheel* on the Setup page. Under Proton/Wine the brake is the **Z** axis with the default three axes; after you add or remove a clutch or handbrake key, bind the axes in the game again |
 | Linux: the window does not open | MouseDrive names missing system libraries in a notification and on stderr ([requirements](#requirements)). If the Wayland window fails, MouseDrive retries once through XWayland; `mousedrive --x11` forces X11. The log (`~/.local/state/mousedrive/mousedrive.log`) has the error |
 | "MouseDrive is already running" | Only one MouseDrive runs per user. Use the open window (it may be minimized) or close it first |
 | *Paused* | Press the capture key (default **F8**). On Linux, *Paused* with a message about a locked screen or a session that is not in the foreground ends by itself when you unlock or switch back |
 | The game binds the wrong axis | Use the **Axis bind helper** |
 | Steering feels laggy or has a deadzone | Set the game's deadzone to 0, linearity to 1, filtering off — [in-game settings](#in-game-settings) |
 | **Brake or throttle stays pressed after MouseDrive crashed or was killed** | vJoy keeps the last values when the feeding process dies (measured with vJoy 2.2.2.0). Start MouseDrive again: it writes neutral values as soon as it takes the device. A normal exit always leaves neutral values. |
-| A pedal stayed pressed after a UAC prompt | Both pedals are released within ~200 ms when a UAC prompt, Ctrl+Alt+Del or the lock screen takes over input. Any other missed release is caught within ~200 ms once Windows has seen the press. The count appears in diagnostics |
+| A pedal stayed pressed after a UAC prompt | Pedals on the left and right mouse buttons are released within ~200 ms when a UAC prompt, Ctrl+Alt+Del or the lock screen takes over input. Any other missed release of these buttons is caught within ~200 ms once Windows has seen the press. The count appears in diagnostics |
 | Settings not saving | Check write permissions in `%APPDATA%\MouseDrive\` or `~/.config/mousedrive/` (or the exe folder in portable mode) |
 
 ## License
