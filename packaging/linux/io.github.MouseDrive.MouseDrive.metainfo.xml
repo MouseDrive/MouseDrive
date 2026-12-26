@@ -18,9 +18,9 @@
     </p>
     <ul>
       <li>Steering from mouse movement with five modes, from linear to adaptive filtering</li>
-      <li>Throttle and brake on the mouse buttons with editable envelope curves</li>
+      <li>Throttle and brake on the mouse buttons or on keys, with editable envelope curves</li>
       <li>Profiles per car and track, undo and an A/B comparison while driving</li>
-      <li>A Setup window that checks every requirement and shows the commands that fix it</li>
+      <li>A Setup page that checks every requirement and shows the commands that fix it</li>
     </ul>
     <p>
       The one-time setup installs a udev rule that lets the user of the active

@@ -1,6 +1,7 @@
-# MouseDrive, optional keyboard access: needed only when the capture key,
-# the A/B key or the gear keys are keyboard keys. It covers keyboards and
-# other devices with keys, such as media-key and consumer-control nodes.
+# MouseDrive, optional keyboard access: needed only when a control is bound to
+# a keyboard key (capture, A/B, gears, pedals, recenter, clutch, handbrake). It
+# covers keyboards and other devices with keys, such as media-key and
+# consumer-control nodes.
 #
 # Warning: this lets MouseDrive AND every other program in your session read
 # all keystrokes, passwords included, inject key presses and grab keyboards.
