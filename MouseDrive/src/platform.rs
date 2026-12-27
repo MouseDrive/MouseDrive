@@ -9,10 +9,10 @@ use std::process::{Child, Command};
 #[cfg(target_os = "linux")]
 pub use linux::{
     CursorLock, DisplayEnv, Environment, MissingLibs, ProcessGuard, SignalEvent, WindowSystem,
-    alert, child_command, display_env, environment, environment_summary, foreground_window,
-    foreground_window_id, keep_cpu_budget, missing_runtime_libs, monotonic_ns,
-    raise_current_thread_priority, running_as_root, setup_process, signal_name, sleep_until_ns,
-    tighten_timer_slack, watch_termination_signals, window_exists,
+    alert, child_command, cursor_hidden, display_env, environment, environment_summary,
+    foreground_window, foreground_window_id, keep_cpu_budget, missing_runtime_libs, monotonic_ns,
+    raise_current_thread_priority, release_cursor, running_as_root, setup_process, signal_name,
+    sleep_until_ns, tighten_timer_slack, watch_termination_signals, window_exists,
 };
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{InputSignal, Wake, drain, poll, pollfd};
@@ -20,9 +20,9 @@ pub(crate) use linux::{InputSignal, Wake, drain, poll, pollfd};
 pub(crate) use win::InputSignal;
 #[cfg(windows)]
 pub use win::{
-    CursorLock, TimerResolution as ProcessGuard, alert, child_command, environment_summary,
-    foreground_window, foreground_window_id, raise_current_thread_priority, setup_process,
-    window_covered, window_exists,
+    CursorLock, TimerResolution as ProcessGuard, alert, child_command, cursor_hidden,
+    environment_summary, foreground_window, foreground_window_id, raise_current_thread_priority,
+    release_cursor, setup_process, window_covered, window_exists,
 };
 
 pub const APP_ID: &str = "io.github.MouseDrive.MouseDrive";
@@ -51,6 +51,13 @@ pub(crate) fn reap_in_background(mut child: Child) {
 }
 
 pub type WindowId = usize;
+
+/// How far the pointer may move while a window holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorHold {
+    Window,
+    Point,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForegroundWindow {
@@ -166,6 +173,14 @@ pub fn inset_clip_rect(
     Some((left + dx, top + dy, right - dx, bottom - dy))
 }
 
+/// The one pixel under the pointer, or the nearest one inside the area.
+pub fn pin_rect(area: (i32, i32, i32, i32), pointer: (i32, i32)) -> (i32, i32, i32, i32) {
+    let (left, top, right, bottom) = area;
+    let x = pointer.0.min(right.saturating_sub(1)).max(left);
+    let y = pointer.1.min(bottom.saturating_sub(1)).max(top);
+    (x, y, x.saturating_add(1), y.saturating_add(1))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -215,6 +230,20 @@ mod tests {
         assert_eq!(target.target(), None);
         assert_eq!(inset_clip_rect(-800, 0, 0, 600), Some((-796, 4, -4, 596)));
         assert_eq!(inset_clip_rect(0, 0, 0, 5), None);
+    }
+
+    #[test]
+    fn a_pinned_pointer_stays_where_it_is_but_never_outside_the_window() {
+        let area = (-796, 4, -4, 596);
+        for (pointer, pinned) in [
+            ((-400, 300), (-400, 300)),
+            ((-796, 4), (-796, 4)),
+            ((50, 700), (-5, 595)),
+            ((-2000, -10), (-796, 4)),
+        ] {
+            let (x, y) = pinned;
+            assert_eq!(pin_rect(area, pointer), (x, y, x + 1, y + 1));
+        }
     }
 
     #[test]

@@ -1,5 +1,8 @@
 mod clock;
 mod connection;
+mod cursor_pin;
+#[cfg(test)]
+mod cursor_tests;
 mod engine;
 pub mod guard;
 mod io;

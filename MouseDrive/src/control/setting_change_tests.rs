@@ -9,7 +9,7 @@ use super::{Command, Options, Shared};
 use crate::config::Config;
 use crate::input::{DeviceFilter, InputCounters, Motion, MouseButton};
 use crate::output::{OutputBackend, OutputFrame, WriteError};
-use crate::platform::{ForegroundWindow, WindowId};
+use crate::platform::{CursorHold, ForegroundWindow, WindowId};
 use crate::priority::Priorities;
 use crate::setup::SetupReport;
 use crate::status::{Cue, SessionState};
@@ -37,6 +37,10 @@ pub(super) struct FakeIo {
     /// The one key that is held down.
     pub(super) key: Option<i32>,
     pub(super) foreground: bool,
+    /// The window in front, when it is not one of ours.
+    pub(super) window: Option<ForegroundWindow>,
+    pub(super) cursor_hidden: bool,
+    pub(super) cursor_lock: Option<(WindowId, CursorHold)>,
     written: Arc<Mutex<Vec<f64>>>,
 }
 
@@ -90,13 +94,13 @@ impl ControlIo for FakeIo {
         self.foreground
     }
     fn foreground_window(&self) -> Option<ForegroundWindow> {
-        None
+        self.window.clone()
     }
     fn foreground_window_id(&self) -> Option<WindowId> {
-        None
+        self.window.as_ref().map(|w| w.id)
     }
     fn window_exists(&self, _id: WindowId) -> bool {
-        false
+        true
     }
     fn input_desktop_active(&self) -> bool {
         true
@@ -121,7 +125,12 @@ impl ControlIo for FakeIo {
         let device = Device(Arc::clone(&self.written));
         (SetupReport::default(), Some(Box::new(device)))
     }
-    fn set_cursor_lock(&mut self, _target: Option<WindowId>) {}
+    fn cursor_hidden(&self) -> bool {
+        self.cursor_hidden
+    }
+    fn set_cursor_lock(&mut self, target: Option<(WindowId, CursorHold)>) {
+        self.cursor_lock = target;
+    }
     fn play(&mut self, _cue: Cue, _volume_pct: u8) {}
 }
 

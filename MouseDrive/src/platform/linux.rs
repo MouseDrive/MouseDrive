@@ -120,8 +120,14 @@ impl CursorLock {
         Self
     }
 
-    pub fn set(&mut self, _target: Option<super::WindowId>) {}
+    pub fn set(&mut self, _target: Option<(super::WindowId, super::CursorHold)>) {}
 }
+
+pub fn cursor_hidden() -> bool {
+    false
+}
+
+pub fn release_cursor() {}
 
 pub struct ProcessGuard;
 

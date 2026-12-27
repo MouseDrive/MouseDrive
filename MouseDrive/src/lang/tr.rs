@@ -499,6 +499,8 @@ const BASE: Strings = Strings {
     input_sink: "Oyundayken fareyi oku",
     tip_input_sink: "Açıkken fare, pencere arka plandayken de okunur. Kapatırsanız oyun odaktayken direksiyon çalışmaz.",
     input_sink_off_warn: "Kapalı: oyun odaktayken fare okunmaz!",
+    cursor_pin: "İmleci sabitle",
+    tip_cursor_pin: "Yakalama açıkken ve oyun imleci gizlemişken imleç yerinde durur, fare yine direksiyonu çevirir. Çok hızlı farelerde oyundaki takılmaları azaltır. İmleç görününce, odak değişince veya yakalama kapanınca serbest kalır.",
     cursor_lock: "İmleci öndeki pencerede tut",
     tip_cursor_lock: "Yakalama açıkken ilk uygun pencereyi seçer. Oyunu otomatik tanımaz. Odak değişince kilit kalkar. Yeni pencere seçmek için yakalamayı kapatıp açın.",
     sec_keys: "Tuşlar",

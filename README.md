@@ -42,6 +42,7 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 - **Gear buttons** — Configurable keys (default W/S) mapped to virtual buttons 1/2.
 - **Clutch and handbrake** — Optional axes with their own keys, apply and release times. A second clutch key holds the bite-point (45 % by default). Off until you set a key in **Settings → Keys → Clutch and handbrake**.
 - **Keep cursor in front window (Windows, off by default)** — Keeps the pointer inside the window in front while capture is on, and lets go when you switch windows or pause.
+- **Pin cursor (Windows, off by default)** — Holds the pointer on one point while capture is on and the game hides it; the mouse still steers. A mouse that reports thousands of times per second can make a game stutter whenever the pointer moves, and this prevents it. The pointer is free in menus that show it, in other windows and while paused.
 
 **Profiles and tuning workflow**
 

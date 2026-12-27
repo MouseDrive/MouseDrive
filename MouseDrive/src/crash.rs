@@ -12,6 +12,7 @@ const SEEN_FILE: &str = "last_crash.old.txt";
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        crate::platform::release_cursor();
         record_panic(info);
         previous(info);
     }));

@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Keep cursor in front window (Windows).** While capture is on, the pointer
   can be kept inside the window in front (*Settings → Connection → Mouse*). It
   is let go when you switch windows or pause. Off by default.
+- **Pin cursor (Windows).** A mouse with a very high polling rate can make a
+  game stutter whenever the pointer moves. This switch holds the pointer on one
+  point while capture is on and the game hides it; the mouse still steers
+  (*Settings → Connection → Mouse*). Off by default.
 - **Setup page.** The setup window is now a page with three steps: check the
   connection, test the live output, bind the controls in the game.
 - **Overview.** The dashboard shows a steering wheel that turns with the

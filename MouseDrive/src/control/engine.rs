@@ -7,6 +7,7 @@ use crate::input::{DeviceFilter, InputCounters, MouseButton};
 use crate::keys::{UNBOUND, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 use crate::logic::{MouseDriveState, STEERING_RANGE, TickInput};
 use crate::output::{BUTTON_GEAR_DOWN, BUTTON_GEAR_UP, OutputFrame};
+use crate::platform::{CursorHold, WindowId, is_cursor_lock_eligible};
 use crate::priority::{Priorities, ThreadPriority};
 use crate::status::{
     AppStatus, Cue, CuePlanner, Health, SessionState, StatusInputs, derive_status,
@@ -14,6 +15,7 @@ use crate::status::{
 use crate::telemetry::{Marker, Sample};
 
 use super::connection::ConnectionManager;
+use super::cursor_pin::CursorPin;
 use super::guard::{ButtonGuard, CHECK_INTERVAL_MS, DesktopWatch, async_pressed};
 use super::io::ControlIo;
 use super::view::Movement;
@@ -84,6 +86,7 @@ pub(crate) struct Engine {
     session: SessionState,
     settle_left_ms: f64,
     cursor_lock_target: crate::platform::CursorLockTarget,
+    cursor_pin: CursorPin,
     cursor_locked: bool,
     cursor_lock_elapsed_ms: f64,
     stuck_releases: u64,
@@ -177,6 +180,7 @@ impl Engine {
             session: SessionState::Active,
             settle_left_ms: 0.0,
             cursor_lock_target: crate::platform::CursorLockTarget::default(),
+            cursor_pin: CursorPin::default(),
             cursor_locked: false,
             cursor_lock_elapsed_ms: CURSOR_LOCK_CHECK_MS,
             stuck_releases: 0,
@@ -469,6 +473,7 @@ impl Engine {
 
     fn reset_cursor_lock(&mut self, io: &mut impl ControlIo) {
         self.cursor_lock_target.reset();
+        self.cursor_pin = CursorPin::default();
         if self.cursor_locked {
             io.set_cursor_lock(None);
             self.cursor_locked = false;
@@ -477,11 +482,11 @@ impl Engine {
     }
 
     fn update_cursor_lock(&mut self, dt_ms: f64, io: &mut impl ControlIo) {
-        if !self.config.cursor_lock_enabled
-            || !self.capture
-            || !self.session.is_active()
-            || self.bind.is_some()
-        {
+        let (keep, pin) = (
+            self.config.cursor_lock_enabled,
+            self.config.cursor_pin_enabled,
+        );
+        if !(keep || pin) || !self.capture || !self.session.is_active() || self.bind.is_some() {
             self.reset_cursor_lock(io);
             return;
         }
@@ -498,15 +503,39 @@ impl Engine {
             }
             return;
         }
-        let target = self.cursor_lock_target.resolve_with(
-            |id| io.window_exists(id),
-            || io.foreground_window_id(),
-            || io.foreground_window(),
-        );
+        let target = self
+            .pinned_window(pin, io)
+            .map(|id| (id, CursorHold::Point))
+            .or_else(|| {
+                let id = self.kept_window(keep, io)?;
+                Some((id, CursorHold::Window))
+            });
         if target.is_some() || self.cursor_locked {
             io.set_cursor_lock(target);
             self.cursor_locked = target.is_some();
         }
+    }
+
+    fn kept_window(&mut self, enabled: bool, io: &impl ControlIo) -> Option<WindowId> {
+        if !enabled {
+            return None;
+        }
+        self.cursor_lock_target.resolve_with(
+            |id| io.window_exists(id),
+            || io.foreground_window_id(),
+            || io.foreground_window(),
+        )
+    }
+
+    fn pinned_window(&mut self, enabled: bool, io: &impl ControlIo) -> Option<WindowId> {
+        // Menus show the pointer, and there it has to move.
+        let front = (enabled && io.cursor_hidden())
+            .then(|| io.foreground_window_id())
+            .flatten();
+        self.cursor_pin.target(front, self.counts_total, || {
+            io.foreground_window()
+                .is_some_and(|window| is_cursor_lock_eligible(&window))
+        })
     }
 
     fn toggle_capture(&mut self, io: &mut impl ControlIo) {

@@ -182,6 +182,13 @@ fn mouse(
             &mut cfg.cursor_lock_enabled,
             d.cursor_lock_enabled,
         );
+        check_row(
+            ui,
+            cx,
+            (s.cursor_pin, s.tip_cursor_pin),
+            &mut cfg.cursor_pin_enabled,
+            d.cursor_pin_enabled,
+        );
     }
 }
 

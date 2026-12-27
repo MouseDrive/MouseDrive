@@ -505,6 +505,8 @@ const BASE: Strings = Strings {
     input_sink: "Read mouse in game",
     tip_input_sink: "When on, the mouse is read even when this window is in the background. If off, steering does not work while the game has focus.",
     input_sink_off_warn: "Off: the mouse is not read while the game has focus!",
+    cursor_pin: "Pin cursor",
+    tip_cursor_pin: "While capture is on and the game hides the cursor, the cursor stays in place and the mouse still steers. Reduces stutter in games when the mouse has a very high polling rate. It is released when the cursor shows, the focus changes or capture is turned off.",
     cursor_lock: "Keep cursor in front window",
     tip_cursor_lock: "Locks to the first eligible window during capture without detecting the game. Switching focus releases the lock. Toggle capture to pick a different window.",
     sec_keys: "Keys",

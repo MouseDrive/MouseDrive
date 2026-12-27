@@ -3,6 +3,7 @@ use std::time::Duration;
 use crate::input::{self, DeviceFilter, InputCounters, Motion, MouseButton};
 use crate::keys;
 use crate::output::OutputBackend;
+use crate::platform::{CursorHold, WindowId};
 use crate::priority::Priorities;
 use crate::setup::SetupReport;
 use crate::sound::SoundPlayer;
@@ -34,8 +35,8 @@ pub(crate) trait ControlIo {
     fn buttons_swapped(&self) -> bool;
     fn app_foreground(&self) -> bool;
     fn foreground_window(&self) -> Option<crate::platform::ForegroundWindow>;
-    fn foreground_window_id(&self) -> Option<crate::platform::WindowId>;
-    fn window_exists(&self, id: crate::platform::WindowId) -> bool;
+    fn foreground_window_id(&self) -> Option<WindowId>;
+    fn window_exists(&self, id: WindowId) -> bool;
     fn input_desktop_active(&self) -> bool;
     fn session(&self) -> SessionState;
 
@@ -50,7 +51,8 @@ pub(crate) trait ControlIo {
         clutch_required: bool,
         handbrake_required: bool,
     ) -> (SetupReport, Option<Box<dyn OutputBackend>>);
-    fn set_cursor_lock(&mut self, target: Option<crate::platform::WindowId>);
+    fn cursor_hidden(&self) -> bool;
+    fn set_cursor_lock(&mut self, target: Option<(WindowId, CursorHold)>);
 
     fn play(&mut self, cue: Cue, volume_pct: u8);
 }
@@ -217,7 +219,11 @@ impl ControlIo for SystemIo {
         }
     }
 
-    fn set_cursor_lock(&mut self, target: Option<crate::platform::WindowId>) {
+    fn cursor_hidden(&self) -> bool {
+        crate::platform::cursor_hidden()
+    }
+
+    fn set_cursor_lock(&mut self, target: Option<(WindowId, CursorHold)>) {
         self.cursor_lock.set(target);
     }
 }

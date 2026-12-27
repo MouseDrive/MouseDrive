@@ -1,11 +1,12 @@
 mod cover;
+mod cursor;
 mod input_signal;
 
 use std::ffi::{OsStr, c_void};
 use std::path::Path;
 use std::process::Command;
 
-use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, HIGH_PRIORITY_CLASS, OpenProcess,
@@ -16,14 +17,15 @@ use windows::Win32::System::Threading::{
     THREAD_PRIORITY_HIGHEST,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    ClipCursor, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
-    IsWindow, IsWindowVisible, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
+    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
 };
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::priority::{PrioritySlot, ThreadPriority, log_outcome, win32_error_code};
 
 pub use cover::window_covered;
+pub use cursor::{CursorLock, cursor_hidden, release_cursor};
 pub(crate) use input_signal::InputSignal;
 
 const TIMERR_NOERROR: u32 = 0;
@@ -201,63 +203,4 @@ pub fn foreground_window() -> Option<super::ForegroundWindow> {
         class_name,
         process_name,
     })
-}
-
-#[derive(Default)]
-pub struct CursorLock {
-    active: bool,
-}
-
-impl CursorLock {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn set(&mut self, target: Option<super::WindowId>) {
-        let Some(id) = target else {
-            self.release();
-            return;
-        };
-        let hwnd = HWND(id as *mut c_void);
-        // SAFETY: yalnız hedef pencerenin hâlâ önde ve görünür olduğunu doğrulayıp
-        // pencere dikdörtgenini okur; başarısız olursa varsa eski kilidi bırakır.
-        let clip = unsafe {
-            let mut rect = RECT::default();
-            (GetForegroundWindow() == hwnd
-                && IsWindowVisible(hwnd).as_bool()
-                && GetWindowRect(hwnd, &mut rect).is_ok())
-            .then_some(rect)
-            .and_then(|r| super::inset_clip_rect(r.left, r.top, r.right, r.bottom))
-            .map(|(left, top, right, bottom)| RECT {
-                left,
-                top,
-                right,
-                bottom,
-            })
-        };
-        let Some(rect) = clip else {
-            self.release();
-            return;
-        };
-        // SAFETY: `rect` çağrı boyunca geçerlidir ve yukarıda doğrulanmıştır.
-        if unsafe { ClipCursor(Some(&rect)) }.is_ok() {
-            self.active = true;
-        } else {
-            self.release();
-        }
-    }
-
-    fn release(&mut self) {
-        if self.active {
-            // SAFETY: daha önce aktif ettiğimiz imleç sınırını serbest bırakır.
-            let _ = unsafe { ClipCursor(None) };
-            self.active = false;
-        }
-    }
-}
-
-impl Drop for CursorLock {
-    fn drop(&mut self) {
-        self.release();
-    }
 }
