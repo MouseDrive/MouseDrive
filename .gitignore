@@ -1,3 +1,7 @@
 target/
 /THIRD_PARTY_LICENSES.html
 /dist/
+
+# Local tools
+*.stackdump
+/.serena/
