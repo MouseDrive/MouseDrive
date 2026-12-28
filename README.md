@@ -42,7 +42,7 @@ Or browse all versions at [Releases](https://github.com/MouseDrive/MouseDrive/re
 - **Gear buttons** — Configurable keys (default W/S) mapped to virtual buttons 1/2.
 - **Clutch and handbrake** — Optional axes with their own keys, apply and release times. A second clutch key holds the bite-point (45 % by default). Off until you set a key in **Settings → Keys → Clutch and handbrake**.
 - **Keep cursor in front window (Windows, off by default)** — Keeps the pointer inside the window in front while capture is on, and lets go when you switch windows or pause.
-- **Pin cursor (Windows, off by default)** — Holds the pointer on one point while capture is on and the game hides it; the mouse still steers. A mouse that reports thousands of times per second can make a game stutter whenever the pointer moves, and this prevents it. The pointer is free in menus that show it, in other windows and while paused.
+- **Pin cursor (Windows, off by default)** — Holds the pointer on one point while capture is on and the game hides it; the mouse still steers. A mouse that reports thousands of times per second can make a game stutter whenever the pointer moves; a pinned pointer reduces that. It is free in menus that show it, in other windows and while paused. With *Keep cursor in front window* also on, the pointer stays inside the window in those menus.
 
 **Profiles and tuning workflow**
 
@@ -265,7 +265,7 @@ Settings are stored as TOML in one folder:
 
 | File | Contents |
 |------|----------|
-| `config.toml` | App settings: language, vJoy device (Windows), loop rate, keys, mouse (device, DPI, steering speed limit), sounds, view, update check, active profile |
+| `config.toml` | App settings: language, vJoy device (Windows), loop rate, keys, mouse (device, DPI, steering speed limit, cursor), sounds, view, update check, active profile |
 | `profiles\<name>.toml` | Driving settings of one profile — copy it to share a setup |
 | `mousedrive.log` | Event log: UTC time in milliseconds, level, thread; repeated lines are folded, rotated at 1 MB into `mousedrive.log.old`. Written by a background thread, so the control loop never waits for the disk. On Linux it lives in `~/.local/state/mousedrive/` (`$XDG_STATE_HOME` is honoured; next to the exe in portable mode); a log left in `~/.config/mousedrive/` by an older version is moved there on start |
 | `last_crash.txt` | Next to the log: thread, location, message and backtrace of a crash. The next start shows a notice and renames it to `last_crash.old.txt` — attach it to a bug report |
@@ -313,7 +313,7 @@ MouseDrive/
     ├── logic.rs, logic/   # Pure driving logic (steering, throttle, brake, clutch, handbrake), variable sensitivity, countersteer, filters
     ├── acc.rs, acc/       # Windows: car speed from the shared memory of Assetto Corsa Competizione (read only)
     ├── curve.rs, curve/   # Envelope curve model (PCHIP eval/inverse, point editing, presets)
-    ├── control/           # Control thread: engine (tick), connection/reconnect, stuck-button guard, wait for input or the next tick, wake-up of a resting window, IO seam
+    ├── control/           # Control thread: engine (tick), connection/reconnect, stuck-button guard, wait for input or the next tick, wake-up of a resting window, window to pin the cursor in, IO seam
     ├── output.rs          # OutputBackend trait + normalised OutputFrame
     ├── vjoy.rs            # Windows output: vJoy backend (runtime DLL loading, single-report writes, removal callback)
     ├── uinput.rs          # Linux output: uinput virtual wheel
@@ -332,7 +332,7 @@ MouseDrive/
     ├── ergonomics.rs      # cm per full lock
     ├── sound.rs, sound/   # Status tones (PlaySound / ALSA)
     ├── priority.rs        # Thread priority outcome and RLIMIT_RTTIME budget (Linux details in platform/linux/: SCHED_RR, nice, rtkit)
-    ├── platform.rs, platform/ # Thread priority, timer resolution or slack, input wake-up signal, signals, alerts, child processes; Windows: cursor lock, covered-window check
+    ├── platform.rs, platform/ # Thread priority, timer resolution or slack, input wake-up signal, signals, alerts, child processes; Windows: cursor lock and pin, covered-window check
     ├── instance.rs        # Single-instance lock
     ├── fsutil.rs          # Atomic writes, timestamped backups
     ├── disk.rs            # Background writer thread: config, profile and CSV writes in order, flushed on exit
@@ -367,6 +367,7 @@ Start with the **Setup** page: it shows the first problem and how to fix it; **A
 | The game binds the wrong axis | Use the **Axis bind helper** |
 | Steering feels laggy or has a deadzone | Set the game's deadzone to 0, linearity to 1, filtering off — [in-game settings](#in-game-settings) |
 | **Brake or throttle stays pressed after MouseDrive crashed or was killed** | vJoy keeps the last values when the feeding process dies (measured with vJoy 2.2.2.0). Start MouseDrive again: it writes neutral values as soon as it takes the device. A normal exit always leaves neutral values. |
+| Windows: the game stutters while you move the mouse | A very high mouse polling rate can cause this. Turn on **Pin cursor** in **Settings → Connection → Mouse**; it works while the game hides the pointer. If that is not enough, lower the polling rate in the mouse software |
 | A pedal stayed pressed after a UAC prompt | Pedals on the left and right mouse buttons are released within ~200 ms when a UAC prompt, Ctrl+Alt+Del or the lock screen takes over input. Any other missed release of these buttons is caught within ~200 ms once Windows has seen the press. The count appears in diagnostics |
 | Settings not saving | Check write permissions in `%APPDATA%\MouseDrive\` or `~/.config/mousedrive/` (or the exe folder in portable mode) |
 
