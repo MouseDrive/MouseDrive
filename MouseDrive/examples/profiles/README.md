@@ -118,6 +118,9 @@ brake_speed_min_ratio = 0.65
 brake_speed_full_kmh = 200
 ```
 
+These are the values of both example profiles. The Brake page starts at 85% and
+130 km/h.
+
 The available fraction of the brake ceiling increases linearly from 65% at
 rest to 82.5% at 100 km/h and 100% at 200 km/h. Adjust the starting fraction
 from 30% to 100% and the full-pressure speed from 50 to 350 km/h. A global

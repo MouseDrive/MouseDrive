@@ -207,7 +207,7 @@ fn brake_assist_displays_live_and_missing_speed_in_both_languages() {
         let output = draw(&ctx, &mut app, size, vec![]);
         let expected = crate::lang::fill(
             s.brake_speed_live,
-            &[("speed", "100"), ("limit", &app.cx().lang.pct(0.825, 1))],
+            &[("speed", "100"), ("limit", &app.cx().lang.pct(0.965, 1))],
         );
         visible(&output, &expected);
         let reset = brake_tab::brake_defaults(&app.session.config().tuning);

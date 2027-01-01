@@ -52,8 +52,8 @@ keys.
 - **Assetto Corsa Competizione on Windows.** Use live car speed to adjust
   steering sensitivity in a profile or enable *Speed-based brake assist
   (ACC)* on the *Brake* page. The two options work independently. By
-  default, the assist allows 65% of the brake ceiling at rest and 100% at
-  200 km/h. Without live speed, a new press uses the normal brake profile.
+  default, the assist allows 85% of the brake ceiling at rest and 100% at
+  130 km/h. Without live speed, a new press uses the normal brake profile.
 - **Trail braking.** With `brake_trail_enabled = true`, set
   `brake_trail_mode = "limit"` in the profile to lower the brake ceiling
   as you turn. If both trail and speed limits are active, the lower one

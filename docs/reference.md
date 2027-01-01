@@ -14,7 +14,7 @@ For installation and a first lap, start with the [MouseDrive guide](../README.md
 - **Steering speed in cm** — Once the mouse DPI is set, shows how many centimetres of mouse travel give full lock; type a distance to set the speed. *Measure…* in **Settings → Connection → Mouse** finds the DPI with a ruler; the measurement ends by itself when the mouse rests, so moving back to the window is not counted.
 - **Throttle** — Left mouse button by default, or any key or mouse button you choose, with rise/drop times, envelope curves and a *throttle cut in corners* (on by default, can be switched off) drawn as a chart on the page.
 - **Brake** — Right mouse button by default, or any key or mouse button you choose, with a five-phase envelope (fill, full pressure, decay while held, optional short hold after release — off by default, release), an optional trail floor that rises with steering, and a **brake ceiling** (max output %) that scales every phase. A live timeline simulated by the real logic shows what the game will receive. A profile file can also turn the trail floor into a brake limit that falls with steering.
-- **Speed-based brake assist (Windows, off by default)** — Lowers the brake ceiling at low speed with the live car speed from Assetto Corsa Competizione: 65 % of the ceiling at rest, all of it from 200 km/h, both adjustable. It only limits the brake you ask for.
+- **Speed-based brake assist (Windows, off by default)** — Lowers the brake ceiling at low speed with the live car speed from Assetto Corsa Competizione: 85 % of the ceiling at rest, all of it from 130 km/h, both adjustable. It only limits the brake you ask for.
 - **Graphical curve editors** — Drag-point envelope editors (2–8 points, linear or smooth/monotone-cubic) with presets, numeric entry and full keyboard control.
 - **Gear buttons** — Configurable keys (default W/S) mapped to virtual buttons 1/2.
 - **Clutch and handbrake** — Optional axes with their own keys, apply and release times. A second clutch key holds the bite-point (45 % by default). Off until you set a key in **Settings → Keys → Clutch and handbrake**.
@@ -196,7 +196,7 @@ On the **Brake** page, lower **Brake ceiling** if you lock the wheels too easily
 
 ![Brake settings showing the pressure curve, brake ceiling, fill and release times, and optional ACC speed-based assist](../MouseDrive/image/brake-main.png)
 
-On Windows, **Speed-based brake assist (ACC)** can use live speed from Assetto Corsa Competizione to lower the brake ceiling at low speeds. It starts off disabled. With the default settings, the limit rises from 65% of your configured ceiling at rest to the full ceiling at 200 km/h.
+On Windows, **Speed-based brake assist (ACC)** can use live speed from Assetto Corsa Competizione to lower the brake ceiling at low speeds. It starts off disabled. With the default settings, the limit rises from 85% of your configured ceiling at rest to the full ceiling at 130 km/h.
 
 ### Profiles and comparison
 
