@@ -1,7 +1,7 @@
 # Driving profiles
 
-These profiles show steering, brake and recentring settings that need a
-MouseDrive version newer than 0.7.1. Copy a TOML file under a new name into the
+These profiles show steering, brake and recentring settings that need
+MouseDrive 0.8.0 or newer. Copy a TOML file under a new name into the
 application's `profiles` folder (**Manage → Open profile folder**), restart
 MouseDrive and select it. Keep the original profile for comparison. A setting
 that a file does not list takes its default, including the steering speed
