@@ -428,6 +428,7 @@ const BASE: Strings = Strings {
     brake_speed_full: "Full ceiling at",
     brake_speed_live: "ACC · {speed} km/h · Speed-based ceiling on next press {limit}",
     brake_speed_missing: "No live ACC speed. The next press has no speed-based limit.",
+    brake_speed_windows_only: "Windows only. MouseDrive cannot read the live ACC speed on Linux, so this setting has no effect here.",
     tip_brake_ceiling: "The highest brake value sent to the game. All phases scale to this ceiling; independent of the in-game brake force setting.",
     tip_timeline: "Brake pressure during a long press and release. The marker moves through the phases while the brake is held.",
     fill_ms: "Fill time",

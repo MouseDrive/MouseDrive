@@ -196,7 +196,7 @@ On the **Brake** page, lower **Brake ceiling** if you lock the wheels too easily
 
 ![Brake settings showing the pressure curve, brake ceiling, fill and release times, and optional ACC speed-based assist](../MouseDrive/image/brake-main.png)
 
-On Windows, **Speed-based brake assist (ACC)** can use live speed from Assetto Corsa Competizione to lower the brake ceiling at low speeds. It starts off disabled. With the default settings, the limit rises from 85% of your configured ceiling at rest to the full ceiling at 130 km/h.
+On Windows, **Speed-based brake assist (ACC)** can use live speed from Assetto Corsa Competizione to lower the brake ceiling at low speeds. It starts off disabled. With the default settings, the limit rises from 85% of your configured ceiling at rest to the full ceiling at 130 km/h. On Linux the switch is locked, because MouseDrive cannot read the live ACC speed there; a profile keeps the stored value for Windows.
 
 ### Profiles and comparison
 

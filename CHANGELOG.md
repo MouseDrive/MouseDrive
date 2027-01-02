@@ -54,6 +54,7 @@ keys.
   (ACC)* on the *Brake* page. The two options work independently. By
   default, the assist allows 85% of the brake ceiling at rest and 100% at
   130 km/h. Without live speed, a new press uses the normal brake profile.
+  On Linux the switch is locked, with a note that explains why.
 - **Trail braking.** With `brake_trail_enabled = true`, set
   `brake_trail_mode = "limit"` in the profile to lower the brake ceiling
   as you turn. If both trail and speed limits are active, the lower one
