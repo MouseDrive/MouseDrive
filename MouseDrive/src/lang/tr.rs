@@ -422,6 +422,7 @@ const BASE: Strings = Strings {
     brake_speed_full: "Tam tavana ulaşma hızı",
     brake_speed_live: "ACC · {speed} km/sa · Yeni basışta hıza göre fren tavanı {limit}",
     brake_speed_missing: "Canlı ACC hızı yok. Yeni basışta hız sınırı uygulanmaz.",
+    brake_speed_windows_only: "Yalnızca Windows’ta çalışır. Linux’ta canlı ACC hızı okunamadığı için bu ayarın burada etkisi yoktur.",
     tip_brake_ceiling: "Oyuna giden en yüksek fren değeri. Tüm fazlar bu tavana göre ölçeklenir; oyundaki fren gücü ayarından bağımsızdır.",
     tip_timeline: "Fren tuşunu uzun süre basılı tutup bıraktığınızda oyuna giden basıncı gösterir. Tuş basılıyken çizgi aşamalar boyunca ilerler.",
     fill_ms: "Dolum süresi",

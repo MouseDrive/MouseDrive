@@ -41,6 +41,16 @@ fn speed_limits_only_requested_braking_and_respects_global_scale() {
 }
 
 #[test]
+fn the_default_assist_reaches_the_full_ceiling_at_130_kmh() {
+    let mut t = Tuning::default();
+    assert_eq!(speed_brake_limit(&t, Some(0.)), None);
+    t.brake_speed_assist = true;
+    for (kmh, cap) in [(0., 0.85), (65., 0.925), (130., 1.), (200., 1.)] {
+        close(speed_brake_limit(&t, Some(kmh)).unwrap(), cap);
+    }
+}
+
+#[test]
 fn deceleration_and_missing_data_never_raise_the_cap_mid_press() {
     let c = Config::from_toml_str(PROFILE).unwrap();
     let mut s = MouseDriveState::new();
@@ -85,7 +95,7 @@ fn missing_or_invalid_data_and_disabled_assist_keep_normal_pedal_behavior() {
         c.validate(),
         ["brake_speed_min_ratio", "brake_speed_full_kmh"]
     );
-    close(c.tuning.brake_speed_min_ratio, 0.65);
+    close(c.tuning.brake_speed_min_ratio, 0.85);
     assert_eq!(c.tuning.brake_speed_full_kmh, 50);
 }
 

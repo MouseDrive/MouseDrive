@@ -19,6 +19,8 @@ use crate::curve_editor::CurveDisplay;
 use crate::lang::fill;
 
 const STEER_BUCKETS: f64 = 50.0;
+/// The live car speed comes from shared memory that ACC only offers on Windows.
+const SPEED_ASSIST_AVAILABLE: bool = cfg!(windows);
 
 pub fn phase_index(p: BrakePhase) -> usize {
     match p {
@@ -166,7 +168,7 @@ impl BrakeTab {
         let mut marks = Marks(None);
         rows(ui, |ui| {
             main_rows(ui, cx, t, &d, &mut marks);
-            assist_rows(ui, cx, t, &d, snap);
+            assist_rows(ui, cx, t, &d, snap, SPEED_ASSIST_AVAILABLE);
             let changed = advanced_changes(t, &d);
             fold(ui, cx, ("brake_advanced", s.advanced), changed, |ui| {
                 full_rows(ui, cx, t, &d, &mut marks);
@@ -251,15 +253,30 @@ fn main_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, marks: &mut Marks
     marks.add(BrakePhase::Release, row);
 }
 
-fn assist_rows(ui: &mut Ui, cx: &Cx, t: &mut Tuning, d: &Tuning, snap: &Snapshot) {
+/// Without `available` the switch is locked. It still shows the stored value, which a profile
+/// keeps for Windows.
+pub(super) fn assist_rows(
+    ui: &mut Ui,
+    cx: &Cx,
+    t: &mut Tuning,
+    d: &Tuning,
+    snap: &Snapshot,
+    available: bool,
+) {
     let s = cx.s;
-    check_row(
-        ui,
-        cx,
-        (s.brake_speed_assist, s.tip_brake_speed_assist),
-        &mut t.brake_speed_assist,
-        d.brake_speed_assist,
-    );
+    ui.add_enabled_ui(available, |ui| {
+        check_row(
+            ui,
+            cx,
+            (s.brake_speed_assist, s.tip_brake_speed_assist),
+            &mut t.brake_speed_assist,
+            d.brake_speed_assist,
+        );
+    });
+    if !available {
+        note(ui, s.brake_speed_windows_only, theme::WARN);
+        return;
+    }
     if !t.brake_speed_assist {
         return;
     }

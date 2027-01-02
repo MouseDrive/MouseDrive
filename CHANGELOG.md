@@ -7,162 +7,161 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+MouseDrive now reacts to the mouse sooner: in a test on Windows, its average
+delay fell from 2.3 ms to 0.2 ms. The new dashboard shows what the game
+receives, and you can drive with a clutch, a handbrake and your own pedal
+keys.
+
+### Updating from 0.7.1
+
+- **Existing profiles** keep their steering mode. The new steering layers
+  and brake assists are opt-in. Left, right and middle click still control
+  throttle, brake and recentring by default.
+- **Optional axes** stay off until you bind them. On Windows, enable **Z**
+  for the clutch and **Rx** for the handbrake in *Configure vJoy*. On Linux,
+  adding or removing an axis can recreate the virtual wheel and change the
+  axis order in Proton or Wine. Rebind the axes in your game after a change.
+- **CSV exports** keep the existing columns and append `speed_kmh`,
+  `steering_gain`, `clutch_out` and `handbrake_out`. If your analysis tool
+  expects a fixed number of columns, update it before importing a new run.
+
 ### Added
 
-- **Keys for the pedals.** Throttle, brake and recentring can be bound to any
-  keyboard key or mouse button in *Settings → Keys*. Left, right and middle
-  click stay the defaults. These keys do nothing while you type in a
-  MouseDrive text field. A key with two jobs shows *Also bound to*.
-- **Clutch and handbrake.** Bind them under *Settings → Keys → Clutch and
-  handbrake*. The clutch uses vJoy Z (`ABS_Z` on Linux), the handbrake vJoy Rx
-  (`ABS_RX`). A second clutch key holds the bite-point (45% by default). Both
-  axes are off until a key is bound; on Windows, enable them in Configure
-  vJoy. On Linux, binding or clearing these keys can create the virtual wheel
-  again with other axes, so bind the axes in the game again. Apply and release
-  times, the bite-point and the handbrake ceiling are saved in the profile.
-- **Speed-based brake assist (Windows).** A switch on the *Brake* page lowers
-  the brake ceiling at low speed with the live car speed from Assetto Corsa
-  Competizione: 65% of the ceiling at rest, all of it from 200 km/h. Both
-  values can be changed. Off by default.
-- **Smooth recenter.** The wheel can return to the centre over up to 500 ms
-  instead of at once (*Steering → Advanced*). The default is 0: at once.
-- **Keep cursor in front window (Windows).** While capture is on, the pointer
-  can be kept inside the window in front (*Settings → Connection → Mouse*). It
-  is let go when you switch windows or pause. Off by default.
-- **Pin cursor (Windows).** A mouse with a very high polling rate can make a
-  game stutter whenever the pointer moves. This switch holds the pointer on one
-  point while capture is on and the game hides it; the mouse still steers
-  (*Settings → Connection → Mouse*). Off by default.
-- **Setup page.** The setup window is now a page with three steps: check the
-  connection, test the live output, bind the controls in the game.
-- **Overview.** The dashboard shows a steering wheel that turns with the
-  output, and tiles that lead to the steering, throttle and brake settings.
-- **Steering layers in the profile file.** The `[steering_layers]` table of a
-  profile can add sensitivity by mouse speed, sensitivity by car speed for
-  Assetto Corsa Competizione (Windows), faster countersteer, damping, a custom
-  steering curve, and the self-centering spring or Expo in any mode. All are
-  off by default and have no control in the window.
-- **Trail braking limit in the profile file.** With `brake_trail_mode =
-  "limit"`, turning the wheel lowers the brake ceiling until you release the
-  brake.
-- **Example profiles.** `MouseDrive/examples/profiles/` has twelve profiles
-  for these settings and a guide to the keys in the file.
-- **Input monitor.** The chart shows clutch and handbrake when they are used.
-  The CSV file has four new columns at the end: `speed_kmh`, `steering_gain`,
-  `clutch_out` and `handbrake_out`.
-
-### Security
-
-- **Release information.** The updater reads it with `serde_json` 1.0.157,
-  which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
-  MouseDrive was not exposed. The first two need the `raw_value` feature,
-  which it does not use; the third needs a map with `bool` keys, and
-  MouseDrive reads the data only into a plain `Value`.
-- **D-Bus on Linux.** `zbus` 5.19.1 fixes RUSTSEC-2026-0724: a message with an
-  unknown header field could cut a program off from D-Bus. MouseDrive uses
-  D-Bus to notice a locked screen, to ask for thread priority and for screen
-  readers.
+- **Driving dashboard.** *Overview* shows a wheel that turns with the
+  steering output, live pedal bars and shortcuts to *Steering*, *Throttle*
+  and *Brake*. The dashboard and *Input monitor* also show the clutch and
+  handbrake when configured.
+- **Pedal and recenter bindings.** Assign a keyboard key or mouse button
+  under *Settings → Keys*. Shared bindings are marked *Also bound to*.
+  These controls are inactive while you type in a MouseDrive text field.
+- **Clutch and handbrake.** Under *Settings → Keys → Clutch and handbrake*,
+  assign a full clutch key, a second key to hold the bite point (45% by
+  default) and a handbrake key. Bindings apply to all profiles. Each profile
+  stores the bite point, handbrake ceiling and apply and release times.
+  On Linux the axes are `ABS_Z` and `ABS_RX`, respectively.
+- **Smooth recenter.** Set a return time of up to 500 ms under
+  *Steering → Advanced*. Zero keeps the instant reset. Damping and the
+  steering speed limit can extend a timed return.
+- **Steering layers.** A profile's `[steering_layers]` table can add
+  self-centering, Expo, a custom response curve, critically damped steering
+  or sensitivity that varies with mouse speed. In Smoothed and Adaptive
+  modes, faster countersteer reduces smoothing during a quick correction
+  and fades out after crossing the centre.
+- **Assetto Corsa Competizione on Windows.** Use live car speed to adjust
+  steering sensitivity in a profile or enable *Speed-based brake assist
+  (ACC)* on the *Brake* page. The two options work independently. By
+  default, the assist allows 85% of the brake ceiling at rest and 100% at
+  130 km/h. Without live speed, a new press uses the normal brake profile.
+  On Linux the switch is locked, with a note that explains why.
+- **Trail braking.** With `brake_trail_enabled = true`, set
+  `brake_trail_mode = "limit"` in the profile to lower the brake ceiling
+  as you turn. If both trail and speed limits are active, the lower one
+  wins. The ceiling can only fall during a press. Release and press again
+  to request more pressure.
+- **[Twelve example profiles](https://github.com/MouseDrive/MouseDrive/blob/main/MouseDrive/examples/profiles/README.md)**
+  demonstrate these settings and explain which options are available only
+  in the profile file.
+- **Cursor controls on Windows.** *Keep cursor in front window* confines
+  the pointer until you switch windows or pause. *Pin cursor* holds it
+  still while a game hides it, which can reduce stutter with high polling
+  rates. Both work during capture, leave steering active and default to
+  off under *Settings → Connection → Mouse*.
 
 ### Changed
 
-- **Control loop.** Mouse movement and clicks now start a control tick at once
-  instead of waiting for the next one. With a 125 Hz mouse and the default 4 ms
-  setting, the time from a mouse report to the vJoy report fell from about
-  2.3 ms to 0.2 ms on average, and from about 4.3 ms to 0.5 ms at the 99th
-  percentile. The loop rate setting now applies while the mouse is still, and
-  to keyboard keys and mouse side buttons. Ticks that the mouse starts stay at
-  least 0.5 ms apart.
-- **Lower load while idle.** On Windows an unchanged vJoy report is no longer
-  written on every tick. A change still goes out at once, and unchanged values
-  are repeated every 20 ms. With the mouse still, the control loop uses about
-  45% less processor time and the whole program about 25% less (about 40% less
-  while minimized). The *ok* counter in the diagnostics now rises more slowly,
-  because it counts only the reports that were sent.
-- **Lower load while paused or covered.** While paused, the control loop runs
-  every 16 ms, or at your loop rate setting if that is slower, and it is back
-  at your setting from the first step after the start. A press of the capture
-  key shorter than 16 ms can be missed while paused. On Windows, a MouseDrive
-  window that another window hides completely is drawn once a second instead of
-  four times; it is up to date again within about a tenth of a second.
-- **Smaller program.** The Windows program is 6.4 MB instead of 9.0 MB. It is
-  now optimised for size, and a small font with the symbols that the interface
-  uses replaces the two emoji fonts. Emoji in a profile name therefore show as
-  an empty box; such profiles keep working.
-- **Update connection on Windows.** The updater uses the TLS library and the
-  certificates of Windows instead of ones built into the program.
-- **Changing settings mid-corner.** A profile, A/B or steering setting change
-  no longer makes a turned wheel jump. The output starts where it is and
-  reaches the new settings within 100 ms, while mouse movement keeps its full
-  effect. Before, only a change of the steering mode was eased, and mouse
-  movement was weaker during that time.
-- **Diagnostics.** The bottom line shows the output device, the mouse rate and
-  the version; the measured loop rate is under *Connection details*. The loop
-  line there shows *idle rate* instead of *target*, because the measured rate
-  now rises with mouse movement.
-- **Settings pages.** Every setting is one row with the same columns: name,
-  slider and value, and a button that restores the default when the value
-  differs from it. The nested boxes, the explanations between the settings and
-  the panel on the right are gone; the explanations are in the tooltips. A
-  narrow strip above the tuning pages shows the live steering, throttle and
-  brake output. Clutch and handbrake output is on the Overview page once a key
-  is bound.
-- **Sliders.** A slider no longer jumps when you grab its handle off-centre.
-  Click a row to select it, then use the left and right arrow keys, Page Up,
-  Page Down or the mouse wheel; Shift makes the arrow and wheel steps finer
-  and Delete restores the default. The wheel scrolls the page unless the
-  pointer is on the selected row. Quick steps in a row are one undo entry.
-- **Brake page.** The brake graph stays in view while you scroll, unless the
-  window is very low. It highlights the phase of the setting you select and
-  zooms in on the short ones, fill and release.
-- **Profile bar.** Undo, Redo, A/B, Manage and Save always stay in the same
-  place. Undo, Redo and Save are greyed out when there is nothing to do.
-- **Keyboard.** Ctrl+Z, Ctrl+Y and Ctrl+S now also work while a slider or a
-  button is selected.
-- **Colours.** The interface is near-black with a blue accent; the logo keeps
-  the red and cream of the app icon. Steering is blue, throttle green, brake
-  red, clutch amber and handbrake white. Text has a contrast of at least
-  4.5:1; gauges, chart traces and the outlines of buttons, switches and bars
-  have at least 3:1. The colour-blind palette now uses white for steering,
-  blue for throttle, orange for brake, yellow for clutch and magenta for
-  handbrake. The limit marks on the gauges have dark edges, so they show on
-  every colour.
-- **Build.** MouseDrive uses eframe and egui 0.38 with egui_plot 0.39, windows
-  0.101 and ureq 3.
+- **Input latency.** Mouse movement and left, right or middle clicks wake the
+  control loop, with at least 0.5 ms between input-driven ticks. In a test
+  with a 125 Hz mouse and the default 4 ms interval, average time from a
+  mouse report to a vJoy report fell from 2.3 ms to 0.2 ms. The 99th
+  percentile fell from 4.3 ms to 0.5 ms. The configured interval still
+  governs idle ticks, keyboard keys and mouse side buttons.
+- **Idle CPU use.** Windows sends changed vJoy reports immediately and
+  repeats unchanged values every 20 ms. With the mouse still, measured CPU
+  time fell by about 45% for the control loop and 25% for the whole app
+  (40% when minimised). The *ok* counter counts only reports sent.
+- **Paused and hidden windows.** While paused and idle, the control loop
+  uses a 16 ms interval or your configured interval if slower. Very short
+  capture key presses can be missed while paused. On Windows, a fully
+  covered window redraws once a second.
+- **Navigation and setup.** A sidebar groups the pages. In narrow windows,
+  a page selector and *Profile* menu take its place. The *Setup* page
+  guides you through connection checks, live output and in-game binding.
+- **Live tuning.** A strip above the tuning pages shows steering, throttle
+  and brake output. Each setting has a value, a tooltip and a reset button
+  when changed. The brake graph stays in view when space permits, highlights
+  the selected phase and zooms in on fill and release.
+- **Sliders and shortcuts.** Dragging preserves the grab point. Select a
+  row to adjust it with the arrow keys, Page Up, Page Down or the mouse
+  wheel. Hold Shift for finer arrow or wheel steps, or press Delete to
+  reset. Quick adjustments form one undo step. Ctrl+Z, Ctrl+Y and Ctrl+S
+  also work when a slider or button has focus.
+- **Profiles and steering.** Switching profiles, comparing A/B settings or
+  tuning mid-corner blends the steering response over 100 ms without
+  weakening new mouse input. Damping or a speed limit can extend the
+  transition. During capture, profile and A/B switches wait for the pedals,
+  clutch and handbrake to return to zero.
+- **Colours and contrast.** The new dark theme uses blue for steering,
+  green for throttle, red for brake, amber for clutch and white for
+  handbrake. The colour-blind palette keeps throttle blue and brake orange,
+  and uses white for steering, yellow for clutch and magenta for handbrake.
+  Contrast is at least 4.5:1 for text and 3:1 for gauges, traces and control
+  outlines.
+- **Diagnostics.** The status bar shows the output device, mouse rate and
+  version. *Connection details* shows the measured loop rate alongside the
+  configured idle rate.
+- **Smaller Windows executable.** Size optimisation and a compact symbol
+  font reduced the measured size from 9.0 MB to 6.4 MB. Emoji in profile
+  names may appear as empty boxes. The profiles still work.
+- **Updater and build.** Windows now uses the system TLS library and
+  certificate store. Updated eframe and egui to 0.38.1, egui_plot to
+  0.39.0, windows to 0.101.0, ureq to 3.6.1 and zip to 9.10.1.
 
 ### Fixed
 
-- **Steering speed limit.** The limit now applies to the final steering
-  output. Before, Expo or a deadzone could make the wheel move faster than the
-  limit. Switching the limit off mid-corner no longer makes the wheel jump.
-- **Adaptive steering.** The filter now responds the same at every loop rate
-  setting. At the default 4 ms its response is unchanged.
-- **Brake phases.** The full pressure time now always covers the fill time; a
-  profile with a shorter value is corrected on load and reported. Decay no
-  longer raises the brake to the floor when the pressure is already below it.
-  With a hold time of 0 ms after release, the brake releases from its actual
-  pressure instead of dropping to the hold level first.
-- **Profile and A/B switches.** They no longer wait half a second after a long
-  brake press.
-- **Late start of the gauges.** While nothing moves, the window in front is
-  redrawn only every 150 ms. The first movement now redraws it at once.
-  Before, the gauges could keep the old value for up to 150 ms, for example at
-  0% after the wheel was centred, unless the pointer moved over the window.
-  The vJoy output was not late.
-- **An update that crashes.** MouseDrive now keeps the previous version until
-  the new one has closed normally once or has run for five minutes. If two
-  starts in a row end before that, the next start brings the previous version
-  back and says so. Before, the previous version was deleted ten seconds after
-  the first start, so a later crash left no way back. Ending MouseDrive in the
-  task manager or a power cut in those five minutes also counts as a crash.
-- **Update check without a connection.** A failed check no longer uses up the
-  check of the day; MouseDrive can try again at a start an hour later. A new
-  version that was found is remembered, so its button is there right away at
-  the next start, also when you are offline.
-- **Arrow in a message.** The arrow in the message about a selected mouse that
-  was found on a new port was shown as an empty box.
-- **Waking from sleep.** The time the computer slept no longer counts as one
-  very slow control tick, which caused a false slow-loop warning for a few
-  seconds.
+- **Steering speed limit.** The limit now applies to the final output,
+  including Expo and deadzone adjustments. Disabling it mid-corner no
+  longer makes the wheel jump.
+- **Adaptive steering.** The filter now responds consistently across loop
+  rates, preserving its behaviour at the default 4 ms interval.
+- **Brake pressure.** Loading a profile corrects and reports a full-pressure
+  time shorter than the fill time. Decay no longer raises pressure to the
+  floor. With zero hold time, release starts at the actual pressure.
+- **Profile and A/B switches** no longer incur an extra half-second delay
+  after a long brake press.
+- **Gauges and diagnostics.** The first movement after idle redraws the
+  gauges immediately. Waking from sleep no longer triggers a false slow-loop
+  warning. The message for a mouse detected on a new port now displays
+  its arrow correctly.
+- **Update recovery.** The built-in updater keeps the previous executable
+  until the new version closes normally once or runs for five minutes.
+  Before, it was deleted ten seconds after the first start, so a later
+  crash left no way back. After two consecutive starts that meet neither
+  condition, the next start restores the previous version. A forced exit or
+  power loss also counts as a failed start.
+- **Offline updates.** A failed update check no longer uses up the check of
+  the day. MouseDrive can try again at a start an hour later. An update found
+  earlier stays visible after a restart, even offline.
+
+### Security
+
+- **Release information.** The updater reads release data with `serde_json` 1.0.157,
+  which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+  MouseDrive was not exposed. The first two need the `raw_value` feature,
+  which it does not use. The third needs a map with `bool` keys, and
+  MouseDrive reads the data only into a plain `Value`.
+- **D-Bus on Linux.** `zbus` 5.19.1 fixes RUSTSEC-2026-0724. A message with
+  an unknown header field could disconnect an app from D-Bus. MouseDrive uses
+  D-Bus to notice a locked screen, to ask for thread priority and for screen
+  readers.
+
+### Documentation
+
+- **Shorter README.** It now covers the features, installation, a first drive
+  and the controls. Tuning, troubleshooting, configuration and the full Linux
+  setup are in the
+  [reference](https://github.com/MouseDrive/MouseDrive/blob/main/docs/reference.md).
 
 ## [0.7.1] - 2026-12-03
 
@@ -711,7 +710,8 @@ The headline of this release is the **decoupled control architecture**: the
 - First public alpha.
 - See the [V0.1.0-alpha release](https://github.com/MouseDrive/MouseDrive/releases/tag/V0.1.0-alpha).
 
-[Unreleased]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.1...main
+[Unreleased]: https://github.com/MouseDrive/MouseDrive/compare/v0.8.0...main
+[0.8.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/MouseDrive/MouseDrive/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MouseDrive/MouseDrive/compare/v0.5.0...v0.6.0

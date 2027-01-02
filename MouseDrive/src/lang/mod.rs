@@ -431,6 +431,7 @@ pub struct Strings {
     pub brake_speed_full: &'static str,
     pub brake_speed_live: &'static str,
     pub brake_speed_missing: &'static str,
+    pub brake_speed_windows_only: &'static str,
     pub tip_brake_ceiling: &'static str,
     pub tip_timeline: &'static str,
     pub fill_ms: &'static str,

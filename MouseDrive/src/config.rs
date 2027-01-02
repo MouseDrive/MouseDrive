@@ -146,8 +146,8 @@ impl Default for Tuning {
 
             brake_max_output: 1.0,
             brake_speed_assist: false,
-            brake_speed_min_ratio: 0.65,
-            brake_speed_full_kmh: 200,
+            brake_speed_min_ratio: 0.85,
+            brake_speed_full_kmh: 130,
             brake_fast_apply_ms: 10,
             brake_hold_ms: 1750,
             brake_release_total_ms: 2500,
